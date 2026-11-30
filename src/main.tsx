@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import {
+  Accessibility,
   Activity,
   Clapperboard,
   ArrowRight,
@@ -278,6 +279,8 @@ import { BlocoAcoesContext, QuizResultadoContext, type BlocoAcoes } from "./chat
 import { AnexoDaPerguntaContext } from "./chat/blocos/Novos";
 import { agendarRevisao, anotarPreferencia, avancarRevisao, dentroDaJanela, lerFicha, pareceLicao, revisoesVencidas } from "./chat/ficha";
 import { anotarErros } from "../shared/provas.mjs";
+import { A11yButton, AcessibilidadeHost } from "./acessibilidade/Acessibilidade";
+import { openA11yPanel, useA11y } from "./acessibilidade/prefs";
 const MineChamada = React.lazy(() => import("./chat/MineChamada").then((m) => ({ default: m.MineChamada })));
 const FichaDialog = React.lazy(() => import("./chat/FichaDialog").then((m) => ({ default: m.FichaDialog })));
 const AdminView = React.lazy(() => import("./admin/AdminPanel").then((m) => ({ default: m.AdminView })));
@@ -1971,7 +1974,8 @@ function App() {
   }, [user?.id, rewards?.xp]);
 
   const prefersReducedMotion = useReducedMotion();
-  const reducedMotion = Boolean(prefersReducedMotion || user?.settings.reducedMotion);
+  const a11y = useA11y();
+  const reducedMotion = Boolean(prefersReducedMotion || user?.settings.reducedMotion || a11y.menosMovimento);
 
   // Aparelho sem folga desliga o vidro (backdrop-filter) via CSS, sem o React
   // ter de saber quais superfícies existem. Movimento reduzido entra junto:
@@ -2261,7 +2265,8 @@ function App() {
     return (
       <MotionPreference reduced={reducedMotion}>
         <AnimatePresence>{showIntro ? <CadernoSplash key="splash" onSkip={() => setShowIntro(false)} brand={<BrandMark className="h-full w-full" />} /> : null}</AnimatePresence>
-        <AppearanceControls appearance={appearance} onChange={changeAppearance} floating />
+        <AppearanceControls appearance={appearance} onChange={changeAppearance} floating leading={<A11yButton inline />} />
+        <AcessibilidadeHost />
         <LoginScreen authenticate={authenticate} notify={notify} brand={<BrandMark className="h-full w-full" />} reduced={reducedMotion} />
         <Toast message={toast} />
       </MotionPreference>
@@ -3096,6 +3101,7 @@ function App() {
 
   return (
     <MotionPreference reduced={reducedMotion}>
+      <AcessibilidadeHost />
       <AnimatePresence>{showIntro ? <CadernoSplash key="splash" name={displayName} onSkip={() => setShowIntro(false)} brand={<BrandMark className="h-full w-full" />} /> : null}</AnimatePresence>
       {!showIntro && !isAdminPanel && (tourOpen || !user.settings.tourDone) ? (
         <MineTour name={displayName.split(" ")[0]} steps={tourSteps} onDone={finishTour} />
@@ -3153,6 +3159,9 @@ function App() {
           </>
         ) : null}
         <main
+          id="conteudo"
+          tabIndex={-1}
+          aria-label="Conteúdo principal"
           className={
             isAdminPanel
               ? // relative z-[1] mantém o conteúdo do admin acima do AdminBackdrop
@@ -3570,6 +3579,7 @@ function UtilityHeader({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <A11yButton />
           <AppearanceControls appearance={appearance} onChange={onAppearanceChange} />
           <button
             type="button"
@@ -3643,6 +3653,7 @@ function CommandPalette({
 
   const actions: CommandPaletteItem[] = [
     { id: "mine", label: "Perguntar à Mine", detail: "Abrir uma conversa de estudo", group: "Ações", icon: Bot, run: () => go("mine") },
+    { id: "acessibilidade", label: "Acessibilidade", detail: "Letra maior, contraste, guia de leitura, ouvir texto (Alt + A)", group: "Ações", icon: Accessibility, run: openA11yPanel },
     { id: "task", label: "Criar tarefa", detail: "Adicionar uma entrega à agenda", group: "Ações", icon: CalendarCheck, run: () => setModal({ type: "task" }) },
     { id: "focus", label: "Iniciar foco", detail: "Abrir o cronômetro de estudo", group: "Ações", icon: Timer, run: () => go("foco") },
     { id: "plan", label: "Montar plano de estudos", detail: "Organizar os dias até a prova", group: "Ações", icon: CalendarPlus, run: () => go("plan") },
@@ -3809,10 +3820,13 @@ export function AppearanceControls({
   appearance,
   onChange,
   floating = false,
+  leading,
 }: {
   appearance: AppearanceChoice;
   onChange: (patch: Partial<AppearanceChoice>) => void;
   floating?: boolean;
+  /** Botão extra antes do tema (o de acessibilidade, na tela de entrada). */
+  leading?: React.ReactNode;
 }) {
   const light = appearance.themeMode === "light";
   return (
@@ -3820,6 +3834,7 @@ export function AppearanceControls({
       className={`appearance-controls flex items-center gap-1.5 rounded-[.85rem] border px-1.5 py-1 ${floating ? "fixed right-3 top-3 z-[70] sm:right-5 sm:top-5" : ""}`}
       aria-label="AparÃªncia do site"
     >
+      {leading}
       <button
         type="button"
         onClick={() => onChange({ themeMode: light ? "dark" : "light" })}

@@ -1,0 +1,446 @@
+/*
+  ACESSIBILIDADE — painel (Alt + A) e os ajustes que ele liga no <html>.
+  Cores só pelos tokens do caderno (--panel, --theme-text, --mint…), então o
+  painel acompanha o tema claro, o escuro e a cor escolhida pela pessoa.
+*/
+
+/* ───────────── pular para o conteúdo ───────────── */
+.a11y-skip {
+  position: fixed;
+  left: 1rem;
+  top: 0.75rem;
+  z-index: 1200;
+  padding: 0.7rem 1.1rem;
+  border-radius: 0.8rem;
+  background: rgb(var(--theme-text));
+  color: rgb(var(--ink));
+  font-weight: 900;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transform: translateY(-160%);
+  transition: transform 0.15s ease;
+}
+.a11y-skip:focus,
+.a11y-skip:focus-visible {
+  transform: none;
+  outline: 3px solid rgb(var(--mint));
+  outline-offset: 2px;
+}
+
+/* O <main> recebe foco pelo "pular": não precisa de moldura em volta da página. */
+#conteudo:focus {
+  outline: none;
+}
+
+/* ───────────── botão que abre o painel ───────────── */
+.a11y-trigger {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  border-radius: 0.8rem;
+  border: 1px solid rgb(var(--theme-text) / 0.12);
+  background: rgb(var(--panel));
+  color: rgb(var(--theme-text) / 0.75);
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.a11y-trigger:hover {
+  border-color: rgb(var(--mint) / 0.5);
+  color: rgb(var(--theme-text));
+}
+.a11y-trigger--inline {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+.a11y-trigger--inline:hover {
+  background: rgb(var(--mint) / 0.1);
+}
+.a11y-trigger__badge {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.35rem;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: rgb(var(--mint));
+  color: rgb(var(--pen-ink, 17 21 30));
+  font-size: 0.68rem;
+  font-weight: 900;
+  line-height: 1.15rem;
+  text-align: center;
+}
+
+/* ───────────── painel ───────────── */
+.a11y-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0.75rem;
+  background: rgb(0 0 0 / 0.42);
+}
+.a11y-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(27rem, 100%);
+  max-height: 100%;
+  border-radius: 1.1rem;
+  border: 1px solid rgb(var(--theme-text) / 0.14);
+  background: rgb(var(--panel));
+  color: rgb(var(--theme-text));
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+  animation: a11y-in 0.2s ease-out;
+}
+@keyframes a11y-in {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+}
+.a11y-panel__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1.1rem 1.1rem 0.9rem;
+  border-bottom: 1px solid rgb(var(--theme-text) / 0.1);
+}
+.a11y-panel__icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  border-radius: 0.8rem;
+  background: rgb(var(--mint) / 0.18);
+  color: rgb(var(--theme-text));
+}
+.a11y-panel__title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+.a11y-panel__desc {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: rgb(var(--theme-text) / 0.68);
+}
+.a11y-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  border-radius: 0.7rem;
+  color: rgb(var(--theme-text) / 0.75);
+}
+.a11y-icon-btn:hover {
+  background: rgb(var(--theme-text) / 0.08);
+  color: rgb(var(--theme-text));
+}
+.a11y-panel__body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1.1rem;
+}
+
+.a11y-group {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+.a11y-group__label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+.a11y-scale {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.4rem;
+}
+.a11y-scale__opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2rem;
+  min-height: 4.2rem;
+  padding: 0.5rem 0.25rem;
+  border-radius: 0.8rem;
+  border: 1px solid rgb(var(--theme-text) / 0.14);
+  background: rgb(var(--theme-text) / 0.03);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: rgb(var(--theme-text) / 0.8);
+}
+.a11y-scale__opt:hover {
+  border-color: rgb(var(--mint) / 0.55);
+}
+.a11y-scale__opt.is-on {
+  border-color: rgb(var(--mint));
+  background: rgb(var(--mint) / 0.18);
+  color: rgb(var(--theme-text));
+  box-shadow: inset 0 0 0 1px rgb(var(--mint));
+}
+.a11y-scale__aa {
+  font-weight: 900;
+  line-height: 1;
+}
+
+.a11y-toggles {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.a11y-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgb(var(--theme-text) / 0.1);
+  background: rgb(var(--theme-text) / 0.025);
+  text-align: left;
+  color: rgb(var(--theme-text));
+}
+.a11y-toggle:hover {
+  border-color: rgb(var(--theme-text) / 0.25);
+}
+.a11y-toggle.is-on {
+  border-color: rgb(var(--mint) / 0.7);
+  background: rgb(var(--mint) / 0.1);
+}
+.a11y-toggle__icon {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  flex-shrink: 0;
+  border-radius: 0.65rem;
+  background: rgb(var(--theme-text) / 0.06);
+}
+.a11y-toggle.is-on .a11y-toggle__icon {
+  background: rgb(var(--mint) / 0.28);
+}
+.a11y-toggle__text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+.a11y-toggle__label {
+  font-size: 0.88rem;
+  font-weight: 900;
+}
+.a11y-toggle__hint {
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: rgb(var(--theme-text) / 0.64);
+}
+.a11y-switch {
+  position: relative;
+  width: 2.6rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: rgb(var(--theme-text) / 0.2);
+  transition: background 0.15s ease;
+}
+.a11y-switch__dot {
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s ease;
+}
+.a11y-toggle.is-on .a11y-switch {
+  background: rgb(var(--mint));
+}
+.a11y-toggle.is-on .a11y-switch__dot {
+  transform: translateX(1.1rem);
+}
+
+.a11y-panel__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  border-top: 1px solid rgb(var(--theme-text) / 0.1);
+}
+.a11y-panel__status {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: rgb(var(--theme-text) / 0.7);
+}
+.a11y-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0 0.9rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgb(var(--theme-text) / 0.18);
+  font-size: 0.8rem;
+  font-weight: 900;
+  color: rgb(var(--theme-text));
+}
+.a11y-reset:hover:not(:disabled) {
+  border-color: rgb(var(--mint));
+}
+.a11y-reset:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .a11y-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .a11y-panel {
+    width: 100%;
+    max-height: 88dvh;
+    border-radius: 1.2rem 1.2rem 0 0;
+  }
+  .a11y-scale__opt {
+    min-height: 3.6rem;
+  }
+}
+
+/* ───────────── guia de leitura ───────────── */
+.a11y-guia {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+.a11y-guia__top,
+.a11y-guia__bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgb(0 0 0 / 0.55);
+}
+.a11y-guia__top {
+  top: 0;
+  border-bottom: 2px solid rgb(var(--mint));
+}
+.a11y-guia__bottom {
+  bottom: 0;
+  border-top: 2px solid rgb(var(--mint));
+}
+
+/* ───────────── ouvir seleção ───────────── */
+.a11y-ouvir {
+  position: fixed;
+  z-index: 1050;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0 0.95rem;
+  border-radius: 999px;
+  background: rgb(var(--theme-text));
+  color: rgb(var(--ink));
+  font-size: 0.85rem;
+  font-weight: 900;
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* ═════════════ ajustes ligados no <html> ═════════════ */
+
+/* Contraste e sem cores dividem o mesmo `filter` do <html> (no elemento raiz
+   ele não prende os `position: fixed`). */
+html.a11y-contraste,
+html.a11y-sem-cores {
+  filter: var(--a11y-f-contraste, ) var(--a11y-f-cinza, );
+}
+html.a11y-contraste {
+  --a11y-f-contraste: contrast(1.25);
+  --theme-muted: var(--theme-text);
+}
+html.a11y-sem-cores {
+  --a11y-f-cinza: grayscale(1);
+}
+
+/* Texto "apagado" (text-white/20 … /60) vira texto de verdade. */
+html.a11y-contraste :is(
+  [class*="text-white/2"],
+  [class*="text-white/3"],
+  [class*="text-white/4"],
+  [class*="text-white/5"],
+  [class*="text-white/6"]
+) {
+  color: rgb(var(--theme-text) / 0.92) !important;
+}
+html.a11y-contraste [class*="border-white/"] {
+  border-color: rgb(var(--theme-text) / 0.38) !important;
+}
+html.a11y-contraste ::placeholder {
+  color: rgb(var(--theme-text) / 0.75) !important;
+  opacity: 1;
+}
+
+/* Espaçamento (WCAG 1.4.12, um pouco mais leve para não quebrar os cartões). */
+html.a11y-espacamento body *:not(code, pre, pre *, kbd, svg, svg *) {
+  letter-spacing: 0.06em !important;
+  word-spacing: 0.16em !important;
+}
+html.a11y-espacamento :is(p, li, dd, blockquote, label, td) {
+  line-height: 1.75 !important;
+}
+html.a11y-espacamento p + p {
+  margin-top: 0.9em;
+}
+
+/* Links sublinhados */
+html.a11y-links a[href] {
+  text-decoration: underline !important;
+  text-decoration-thickness: 2px !important;
+  text-underline-offset: 0.2em;
+}
+
+/* Foco bem visível */
+html.a11y-foco :focus-visible {
+  outline: 3px solid #ffd400 !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 7px #111 !important;
+  border-radius: 6px;
+}
+
+/* Cursor grande: seta preta com borda branca; amarela onde dá para clicar. */
+html.a11y-cursor,
+html.a11y-cursor * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 24 24'%3E%3Cpath d='M4 2.5 18.5 14l-6.6 1.1 3.7 6.9-2.9 1.5-3.6-7L4 21z' fill='%23111' stroke='%23fff' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") 7 4, auto !important;
+}
+html.a11y-cursor :is(a[href], button, [role="button"], [role="switch"], [role="radio"], [role="tab"], summary, label, select),
+html.a11y-cursor :is(a[href], button, [role="button"], [role="switch"], [role="radio"], [role="tab"], summary, label, select) * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 24 24'%3E%3Cpath d='M4 2.5 18.5 14l-6.6 1.1 3.7 6.9-2.9 1.5-3.6-7L4 21z' fill='%23ffd400' stroke='%23111' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") 7 4, pointer !important;
+}
+html.a11y-cursor :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]), textarea, [contenteditable="true"]) {
+  cursor: text !important;
+}

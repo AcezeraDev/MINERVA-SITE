@@ -3,7 +3,8 @@ import { playChime, setSoundsEnabled } from "../caderno";
 import { focusMinutes } from "../insights";
 import { AnimatedBar, Reveal, Stagger, StaggerItem, Tilt3D, spring } from "../motion";
 import { motion } from "framer-motion";
-import { Activity, Award, Bell, BookOpen, Bot, Camera, Check, CheckCircle2, ChevronLeft, ClipboardCheck, Download, FileText, Flame, Gamepad2, ListChecks, Loader2, LogOut, MoonStar, RefreshCw, Sparkles, Target, Timer, Trophy, Users, Volume2, Wand2, XCircle, Zap, type LucideIcon } from "lucide-react";
+import { openA11yPanel } from "../acessibilidade/prefs";
+import { Accessibility, Activity, Award, Bell, BookOpen, Bot, Camera, Check, CheckCircle2, ChevronLeft, ClipboardCheck, Download, FileText, Flame, Gamepad2, ListChecks, Loader2, LogOut, MoonStar, RefreshCw, Sparkles, Target, Timer, Trophy, Users, Volume2, Wand2, XCircle, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AppearanceControls, Avatar, EmptyState, GlassCard, HeroCard, Input, Metric, PageHeader, Pill, PrimaryButton, SecondaryButton, SectionTitle, achievementIcons, apiJson, gamificationOf, go, loadImage, normalizeAccent, percent, readFileAsDataUrl, readSession, useMemoUserData, type AppData, type User } from "../main";
 
@@ -327,6 +328,10 @@ function OwnProfileView({ user, data, update, notify, logout }: { user: User; da
               <button type="button" onClick={() => window.dispatchEvent(new Event("minerva:tour"))} className="caderno-btn-pencil inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px] font-black">
                 <Sparkles className="h-4 w-4" />
                 Ver o tour da Mine de novo
+              </button>
+              <button type="button" onClick={openA11yPanel} className="caderno-btn-pencil inline-flex items-center justify-center gap-2 px-4 py-2.5 text-[13px] font-black">
+                <Accessibility className="h-4 w-4" aria-hidden="true" />
+                Acessibilidade: letra, contraste, leitura em voz alta
               </button>
               <ToggleSwitch
                 icon={Volume2}
