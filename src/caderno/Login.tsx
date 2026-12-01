@@ -65,11 +65,12 @@ function useInclinacao(ref: React.RefObject<HTMLElement | null>, reduced: boolea
 }
 
 export type LoginPayload = {
-  mode: "login" | "register";
+  mode: "login" | "register" | "recover";
   name: string;
   password: string;
   adminMode: boolean;
   adminPassword: string;
+  recoveryCode?: string;
 };
 
 type Mood = "idle" | "hello" | "shy" | "peek" | "thinking" | "confused" | "teacher";
@@ -239,13 +240,14 @@ export function LoginScreen({
   brand: React.ReactNode;
   reduced: boolean;
 }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "recover">("login");
   const [adminMode, setAdminMode] = useState(false);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [focus, setFocus] = useState<"name" | "password" | "admin" | null>(null);
+  const [focus, setFocus] = useState<"name" | "password" | "admin" | "recovery" | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [shake, setShake] = useState(0);
@@ -274,7 +276,9 @@ export function LoginScreen({
             : "idle";
 
   const bubble = submitting
-    ? "Abrindo seu caderno..."
+    ? mode === "recover"
+      ? "Trocando sua senha..."
+      : "Abrindo seu caderno..."
     : error
       ? `Hmm... ${error}`
       : secretFocus
@@ -283,34 +287,43 @@ export function LoginScreen({
           : "Prometo que não tô olhando!"
         : adminMode
           ? "Modo professor? Que chique!"
-          : first
-            ? mode === "login"
-              ? `Oi, ${first}! Que bom te ver.`
-              : `Prazer, ${first}! Bora montar sua carteirinha.`
-            : mode === "login"
-              ? "Oi! Me diz seu nome pra eu abrir seu caderno."
-              : "Vamos fazer sua carteirinha de estudante?"
+          : mode === "recover"
+            ? "Sem estresse! Use seu código pra criar uma senha nova."
+            : first
+              ? mode === "login"
+                ? `Oi, ${first}! Que bom te ver.`
+                : `Prazer, ${first}! Bora montar sua carteirinha.`
+              : mode === "login"
+                ? "Oi! Me diz seu nome pra eu abrir seu caderno."
+                : "Vamos fazer sua carteirinha de estudante?"
     ;
 
-  function switchMode(next: "login" | "register") {
+  function switchMode(next: "login" | "register" | "recover") {
     setMode(next);
     setAdminMode(false);
     setAdminPassword("");
+    setRecoveryCode("");
     setError("");
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const clean = name.trim();
-    if (!clean || password.length < 3) {
-      setError(!clean ? "faltou o seu nome." : "a senha precisa de pelo menos 3 letras.");
+    const minLen = mode === "login" ? 3 : 6;
+    if (!clean || password.length < minLen) {
+      setError(!clean ? "faltou o seu nome." : `a senha precisa de pelo menos ${minLen} caracteres.`);
+      setShake((value) => value + 1);
+      return;
+    }
+    if (mode === "recover" && recoveryCode.trim().length < 8) {
+      setError("digite o seu código de recuperação (ex.: MNV-XXXX-XXXX).");
       setShake((value) => value + 1);
       return;
     }
     setError("");
     setSubmitting(true);
     try {
-      await authenticate({ mode, name: clean, password, adminMode, adminPassword });
+      await authenticate({ mode, name: clean, password, adminMode, adminPassword, recoveryCode: recoveryCode.trim() });
       celebrate(window.innerWidth / 2, window.innerHeight * 0.45, { count: 80, spread: 2 });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "Não foi possível entrar agora.";
@@ -479,11 +492,17 @@ export function LoginScreen({
               transition={{ duration: 0.38, ease: [0.3, 0.7, 0.2, 1] }}
               noValidate
             >
-              <p className="login-note">{mode === "login" ? "de volta ao caderno" : "primeira página"}</p>
+              <p className="login-note">
+                {mode === "login" ? "de volta ao caderno" : mode === "recover" ? "recuperar acesso" : "primeira página"}
+              </p>
               <h1 className="login-title">
                 {mode === "login" ? (
                   <>
                     Bem-vindo <span className="login-hl">de volta!</span>
+                  </>
+                ) : mode === "recover" ? (
+                  <>
+                    Nova <span className="login-hl">senha</span>
                   </>
                 ) : (
                   <>
@@ -510,8 +529,27 @@ export function LoginScreen({
                 {first ? <span className="login-ok" aria-hidden>✓</span> : null}
               </label>
 
+              {mode === "recover" ? (
+                <label className="login-field">
+                  <span className="login-label">Código de recuperação</span>
+                  <input
+                    value={recoveryCode}
+                    onChange={(event) => {
+                      setRecoveryCode(event.target.value.toUpperCase());
+                      setError("");
+                    }}
+                    onFocus={() => setFocus("recovery")}
+                    onBlur={() => setFocus(null)}
+                    placeholder="MNV-XXXX-XXXX"
+                    autoComplete="off"
+                    maxLength={24}
+                  />
+                  <span className="login-line" aria-hidden />
+                </label>
+              ) : null}
+
               <label className="login-field">
-                <span className="login-label">Senha</span>
+                <span className="login-label">{mode === "recover" ? "Nova senha" : "Senha"}</span>
                 <span className="login-input-row">
                   <input
                     value={password}
@@ -522,7 +560,7 @@ export function LoginScreen({
                     }}
                     onFocus={() => setFocus("password")}
                     onBlur={() => setFocus(null)}
-                    placeholder="sua senha secreta"
+                    placeholder={mode === "login" ? "sua senha secreta" : "mínimo de 6 caracteres"}
                     autoComplete={mode === "login" ? "current-password" : "new-password"}
                   />
                   <button
@@ -539,24 +577,26 @@ export function LoginScreen({
                 <span className="login-line" aria-hidden />
               </label>
 
-              <button
-                type="button"
-                className={`login-admin ${adminMode ? "is-on" : ""}`}
-                aria-pressed={adminMode}
-                onClick={() => {
-                  setAdminMode((value) => !value);
-                  setAdminPassword("");
-                  setError("");
-                }}
-              >
-                <span className="login-admin-box" aria-hidden>
-                  {adminMode ? "✓" : ""}
-                </span>
-                {mode === "login" ? "Entrar como professor(a) / admin" : "Criar como professor(a) / admin"}
-              </button>
+              {mode !== "recover" ? (
+                <button
+                  type="button"
+                  className={`login-admin ${adminMode ? "is-on" : ""}`}
+                  aria-pressed={adminMode}
+                  onClick={() => {
+                    setAdminMode((value) => !value);
+                    setAdminPassword("");
+                    setError("");
+                  }}
+                >
+                  <span className="login-admin-box" aria-hidden>
+                    {adminMode ? "✓" : ""}
+                  </span>
+                  {mode === "login" ? "Entrar como professor(a) / admin" : "Criar como professor(a) / admin"}
+                </button>
+              ) : null}
 
               <AnimatePresence initial={false}>
-                {adminMode ? (
+                {adminMode && mode !== "recover" ? (
                   <motion.label
                     className="login-field"
                     initial={{ opacity: 0, height: 0 }}
@@ -587,15 +627,40 @@ export function LoginScreen({
                 transition={{ type: "spring", stiffness: 300, damping: 18, mass: 1 }}
               >
                 <span className="login-submit-beam" aria-hidden />
-                <span className="login-submit-text">{submitting ? "Abrindo o caderno..." : mode === "login" ? "Abrir meu caderno" : "Criar minha conta"}</span>
+                <span className="login-submit-text">
+                  {submitting
+                    ? mode === "recover"
+                      ? "Salvando nova senha..."
+                      : "Abrindo o caderno..."
+                    : mode === "login"
+                      ? "Abrir meu caderno"
+                      : mode === "recover"
+                        ? "Redefinir senha e entrar"
+                        : "Criar minha conta"}
+                </span>
                 <span aria-hidden className="login-submit-arrow">→</span>
               </motion.button>
 
               <p className="login-switch">
-                {mode === "login" ? "Primeira vez por aqui?" : "Já tem conta?"}{" "}
-                <button type="button" onClick={() => switchMode(mode === "login" ? "register" : "login")}>
-                  {mode === "login" ? "Crie sua conta" : "Entrar"}
-                </button>
+                {mode === "login" ? (
+                  <>
+                    Primeira vez por aqui?{" "}
+                    <button type="button" onClick={() => switchMode("register")}>
+                      Crie sua conta
+                    </button>
+                    {" · "}
+                    <button type="button" onClick={() => switchMode("recover")}>
+                      Esqueci minha senha
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Já tem conta?{" "}
+                    <button type="button" onClick={() => switchMode("login")}>
+                      Entrar
+                    </button>
+                  </>
+                )}
               </p>
             </motion.form>
           </AnimatePresence>

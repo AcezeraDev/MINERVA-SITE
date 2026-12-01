@@ -215,13 +215,15 @@ import {
   normalizeText,
   percent,
   shortDate,
+  today,
+  uid,
+} from "../main";
+import {
   suggestionCategories,
   suggestionStatusLabel,
   suggestionStatusOrder,
-  today,
-  uid,
-  updateCategoryMeta
-} from "../main";
+  updateCategoryMeta,
+} from "../views/CommunityViews";
 
 export function adminDisplayName(user: User) {
   if (user.settings.displayName?.trim()) return user.settings.displayName.trim();

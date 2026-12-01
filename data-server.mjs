@@ -178,55 +178,253 @@ function uid(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function emptyUserSlice(user) {
+  return {
+    user: safeUser(user),
+    subjects: [],
+    materials: [],
+    tasks: [],
+    chats: [],
+    sessions: [],
+    flashcards: [],
+  };
+}
+
+function sanitizeUserSlice(slice, fallbackUser = null) {
+  const src = slice || {};
+  const user = src.user ? safeUser(src.user) : fallbackUser ? safeUser(fallbackUser) : null;
+  const userId = user?.id || "";
+  const own = (list) => (Array.isArray(list) ? (userId ? list.filter((item) => item?.userId === userId) : list) : []);
+  return {
+    user,
+    subjects: own(src.subjects),
+    materials: own(src.materials),
+    tasks: own(src.tasks),
+    chats: own(src.chats),
+    sessions: own(src.sessions),
+    flashcards: own(src.flashcards),
+  };
+}
+
+function sliceFromFullData(fullData, user) {
+  const safe = sanitizeData(fullData);
+  const id = user.id;
+  return {
+    user: safeUser(user),
+    subjects: safe.subjects.filter((item) => item.userId === id),
+    materials: safe.materials.filter((item) => item.userId === id),
+    tasks: safe.tasks.filter((item) => item.userId === id),
+    chats: safe.chats.filter((item) => item.userId === id),
+    sessions: safe.sessions.filter((item) => item.userId === id),
+    flashcards: safe.flashcards.filter((item) => item.userId === id),
+  };
+}
+
+function combineSlicesToData(slices, shared = {}) {
+  const users = [];
+  const subjects = [];
+  const materials = [];
+  const tasks = [];
+  const chats = [];
+  const sessions = [];
+  const flashcards = [];
+  for (const raw of slices) {
+    const slice = sanitizeUserSlice(raw);
+    if (!slice.user) continue;
+    users.push(slice.user);
+    subjects.push(...slice.subjects);
+    materials.push(...slice.materials);
+    tasks.push(...slice.tasks);
+    chats.push(...slice.chats);
+    sessions.push(...slice.sessions);
+    flashcards.push(...slice.flashcards);
+  }
+  return {
+    users,
+    currentUserId: null,
+    currentAdminUserId: null,
+    subjects,
+    materials,
+    tasks,
+    chats,
+    sessions,
+    flashcards,
+    comments: Array.isArray(shared.comments) ? shared.comments : [],
+    suggestions: Array.isArray(shared.suggestions) ? shared.suggestions : [],
+    updates: Array.isArray(shared.updates) ? shared.updates : [],
+  };
+}
+
+let ensurePostgresPromise = null;
+
 async function ensurePostgres() {
   if (!pool || databaseReady) return;
-  await pool.query(`
-    create table if not exists minerva_state (
-      id text primary key,
-      data jsonb not null,
-      updated_at timestamptz not null default now()
-    )
-  `);
-  await pool.query(`
-    create table if not exists minerva_credentials (
-      user_id text primary key,
-      password_hash text not null,
-      updated_at timestamptz not null default now()
-    )
-  `);
-  await pool.query(`
-    create table if not exists minerva_sessions (
-      token text primary key,
-      user_id text not null,
-      is_admin boolean not null default false,
-      expires_at timestamptz not null
-    )
-  `);
-  await pool.query(`
-    create table if not exists minerva_quota (
-      user_id text not null,
-      kind text not null,
-      day date not null,
-      used integer not null default 0,
-      primary key (user_id, kind, day)
-    )
-  `);
-  await pool.query(
-    `insert into minerva_state (id, data) values ($1, $2::jsonb) on conflict (id) do nothing`,
-    ["main", JSON.stringify(emptyData())],
+  if (ensurePostgresPromise) return ensurePostgresPromise;
+  ensurePostgresPromise = (async () => {
+    await pool.query(`
+      create table if not exists minerva_state (
+        id text primary key,
+        data jsonb not null,
+        updated_at timestamptz not null default now()
+      )
+    `);
+    await pool.query(`
+      create table if not exists minerva_user_state (
+        user_id text primary key,
+        name_lower text not null unique,
+        data jsonb not null,
+        updated_at timestamptz not null default now()
+      )
+    `);
+    await pool.query(`
+      create table if not exists minerva_shared_state (
+        key text primary key,
+        data jsonb not null,
+        updated_at timestamptz not null default now()
+      )
+    `);
+    await pool.query(`
+      create table if not exists minerva_credentials (
+        user_id text primary key,
+        password_hash text not null,
+        updated_at timestamptz not null default now()
+      )
+    `);
+    await pool.query(`
+      create table if not exists minerva_recovery (
+        user_id text primary key,
+        code_hash text not null,
+        updated_at timestamptz not null default now()
+      )
+    `);
+    await pool.query(`
+      create table if not exists minerva_sessions (
+        token text primary key,
+        user_id text not null,
+        is_admin boolean not null default false,
+        expires_at timestamptz not null
+      )
+    `);
+    await pool.query(`
+      create table if not exists minerva_quota (
+        user_id text not null,
+        kind text not null,
+        day date not null,
+        used integer not null default 0,
+        primary key (user_id, kind, day)
+      )
+    `);
+    await pool.query(`
+      create table if not exists minerva_rate_limits (
+        key text primary key,
+        count integer not null default 0,
+        reset_at timestamptz not null
+      )
+    `);
+    for (const sharedKey of ["comments", "suggestions", "updates"]) {
+      await pool.query(
+        `insert into minerva_shared_state (key, data) values ($1, '[]'::jsonb) on conflict (key) do nothing`,
+        [sharedKey],
+      );
+    }
+
+    // Migração única e automática do documento legado (minerva_state id='main')
+    // para uma linha por usuário em minerva_user_state + minerva_shared_state.
+    const countResult = await pool.query(`select count(*)::int as total from minerva_user_state`);
+    if ((countResult.rows[0]?.total || 0) === 0) {
+      const legacy = await pool.query(`select data from minerva_state where id = $1`, ["main"]);
+      const legacyData = legacy.rows[0]?.data ? sanitizeData(legacy.rows[0].data) : null;
+      if (legacyData && (legacyData.users.length || legacyData.comments.length || legacyData.suggestions.length || legacyData.updates.length)) {
+        const client = await pool.connect();
+        try {
+          await client.query("begin");
+          const recheck = await client.query(`select count(*)::int as total from minerva_user_state`);
+          if ((recheck.rows[0]?.total || 0) === 0) {
+            const seenNames = new Set();
+            for (const user of legacyData.users) {
+              const baseLower = String(user.name || user.id).trim().toLowerCase();
+              const nameLower = seenNames.has(baseLower) ? `${baseLower}__${user.id}` : baseLower;
+              seenNames.add(nameLower);
+              const slice = sliceFromFullData(legacyData, user);
+              await client.query(
+                `insert into minerva_user_state (user_id, name_lower, data, updated_at)
+                 values ($1, $2, $3::jsonb, now())
+                 on conflict (user_id) do nothing`,
+                [user.id, nameLower, JSON.stringify(slice)],
+              );
+            }
+            for (const sharedKey of ["comments", "suggestions", "updates"]) {
+              await client.query(
+                `insert into minerva_shared_state (key, data, updated_at)
+                 values ($1, $2::jsonb, now())
+                 on conflict (key) do update set data = excluded.data, updated_at = now()`,
+                [sharedKey, JSON.stringify(legacyData[sharedKey] || [])],
+              );
+            }
+          }
+          await client.query("commit");
+        } catch (error) {
+          await client.query("rollback").catch(() => {});
+          throw error;
+        } finally {
+          client.release();
+        }
+      }
+    }
+    databaseReady = true;
+  })();
+  try {
+    await ensurePostgresPromise;
+  } catch (error) {
+    ensurePostgresPromise = null;
+    throw error;
+  }
+}
+
+async function readSharedState(clientOrPool = pool) {
+  const result = await clientOrPool.query(`select key, data from minerva_shared_state`);
+  const map = { comments: [], suggestions: [], updates: [] };
+  for (const row of result.rows) {
+    if (row.key in map && Array.isArray(row.data)) map[row.key] = row.data;
+  }
+  return map;
+}
+
+async function readUserSlicePostgres(userId) {
+  await ensurePostgres();
+  const result = await pool.query(`select data from minerva_user_state where user_id = $1`, [userId]);
+  return result.rows[0]?.data ? sanitizeUserSlice(result.rows[0].data) : null;
+}
+
+async function readUserSliceByNamePostgres(name) {
+  await ensurePostgres();
+  const result = await pool.query(`select user_id, data from minerva_user_state where name_lower = $1`, [name.toLowerCase()]);
+  return result.rows[0]?.data ? sanitizeUserSlice(result.rows[0].data) : null;
+}
+
+let localWriteQueue = Promise.resolve();
+function withLocalLock(fn) {
+  const run = localWriteQueue.then(fn, fn);
+  localWriteQueue = run.then(
+    () => {},
+    () => {},
   );
-  databaseReady = true;
+  return run;
 }
 
 async function readStore() {
   if (pool) {
     await ensurePostgres();
-    const [stateResult, credentialsResult] = await Promise.all([
-      pool.query(`select data from minerva_state where id = $1`, ["main"]),
+    const [usersResult, shared, credentialsResult] = await Promise.all([
+      pool.query(`select data from minerva_user_state`),
+      readSharedState(pool),
       pool.query(`select user_id, password_hash from minerva_credentials`),
     ]);
     return {
-      data: sanitizeData(stateResult.rows[0]?.data || emptyData()),
+      data: combineSlicesToData(
+        usersResult.rows.map((row) => row.data),
+        shared,
+      ),
       credentials: Object.fromEntries(credentialsResult.rows.map((row) => [row.user_id, row.password_hash])),
     };
   }
@@ -237,10 +435,11 @@ async function readStore() {
     return {
       data: sanitizeData(parsed.data || emptyData()),
       credentials: parsed.credentials || {},
+      recovery: parsed.recovery || {},
       sessions: parsed.sessions || {},
     };
   } catch {
-    return { data: emptyData(), credentials: {}, sessions: {} };
+    return { data: emptyData(), credentials: {}, recovery: {}, sessions: {} };
   }
 }
 
@@ -253,18 +452,57 @@ async function saveData(data) {
   const safe = sanitizeData(data);
   if (pool) {
     await ensurePostgres();
-    await pool.query(
-      `insert into minerva_state (id, data, updated_at)
-       values ($1, $2::jsonb, now())
-       on conflict (id) do update set data = excluded.data, updated_at = now()`,
-      ["main", JSON.stringify(safe)],
-    );
-    return safe;
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const keepIds = safe.users.map((u) => u.id);
+      if (keepIds.length) {
+        await client.query(`delete from minerva_user_state where not (user_id = any($1::text[]))`, [keepIds]);
+      } else {
+        await client.query(`delete from minerva_user_state`);
+      }
+      for (const user of safe.users) {
+        const slice = sliceFromFullData(safe, user);
+        await client.query(
+          `insert into minerva_user_state (user_id, name_lower, data, updated_at)
+           values ($1, $2, $3::jsonb, now())
+           on conflict (user_id) do update set name_lower = excluded.name_lower, data = excluded.data, updated_at = now()`,
+          [user.id, String(user.name || user.id).trim().toLowerCase(), JSON.stringify(slice)],
+        );
+      }
+      for (const sharedKey of ["comments", "suggestions", "updates"]) {
+        await client.query(
+          `insert into minerva_shared_state (key, data, updated_at)
+           values ($1, $2::jsonb, now())
+           on conflict (key) do update set data = excluded.data, updated_at = now()`,
+          [sharedKey, JSON.stringify(safe[sharedKey] || [])],
+        );
+      }
+      await client.query("commit");
+      return safe;
+    } catch (error) {
+      await client.query("rollback").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
+  return withLocalLock(async () => {
+    const store = await readStore();
+    await writeLocalStore({ ...store, data: safe });
+    return safe;
+  });
+}
+
+async function readCredential(userId) {
+  if (pool) {
+    await ensurePostgres();
+    const result = await pool.query(`select password_hash from minerva_credentials where user_id = $1`, [userId]);
+    return result.rows[0]?.password_hash || null;
+  }
   const store = await readStore();
-  await writeLocalStore({ ...store, data: safe });
-  return safe;
+  return store.credentials?.[userId] || null;
 }
 
 async function saveCredential(userId, passwordHash) {
@@ -279,20 +517,72 @@ async function saveCredential(userId, passwordHash) {
     return;
   }
 
-  const store = await readStore();
-  await writeLocalStore({ ...store, credentials: { ...store.credentials, [userId]: passwordHash } });
+  await withLocalLock(async () => {
+    const store = await readStore();
+    await writeLocalStore({ ...store, credentials: { ...store.credentials, [userId]: passwordHash } });
+  });
 }
 
 async function deleteCredential(userId) {
   if (pool) {
     await ensurePostgres();
     await pool.query(`delete from minerva_credentials where user_id = $1`, [userId]);
+    await pool.query(`delete from minerva_recovery where user_id = $1`, [userId]);
     return;
   }
+  await withLocalLock(async () => {
+    const store = await readStore();
+    const credentials = { ...store.credentials };
+    const recovery = { ...(store.recovery || {}) };
+    delete credentials[userId];
+    delete recovery[userId];
+    await writeLocalStore({ ...store, credentials, recovery });
+  });
+}
+
+const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function generateRecoveryCode() {
+  const bytes = randomBytes(8);
+  let chars = "";
+  for (let i = 0; i < 8; i += 1) {
+    chars += RECOVERY_ALPHABET[bytes[i] % RECOVERY_ALPHABET.length];
+  }
+  return `MNV-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
+}
+
+function normalizeRecoveryCode(value) {
+  return String(value || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+}
+
+async function saveRecoveryCode(userId, plainCode) {
+  const hash = await hashPassword(normalizeRecoveryCode(plainCode));
+  if (pool) {
+    await ensurePostgres();
+    await pool.query(
+      `insert into minerva_recovery (user_id, code_hash, updated_at)
+       values ($1, $2, now())
+       on conflict (user_id) do update set code_hash = excluded.code_hash, updated_at = now()`,
+      [userId, hash],
+    );
+    return;
+  }
+  await withLocalLock(async () => {
+    const store = await readStore();
+    await writeLocalStore({ ...store, recovery: { ...(store.recovery || {}), [userId]: hash } });
+  });
+}
+
+async function readRecoveryHash(userId) {
+  if (pool) {
+    await ensurePostgres();
+    const result = await pool.query(`select code_hash from minerva_recovery where user_id = $1`, [userId]);
+    return result.rows[0]?.code_hash || null;
+  }
   const store = await readStore();
-  const credentials = { ...store.credentials };
-  delete credentials[userId];
-  await writeLocalStore({ ...store, credentials });
+  return store.recovery?.[userId] || null;
 }
 
 async function deleteUserSessions(userId) {
@@ -301,9 +591,11 @@ async function deleteUserSessions(userId) {
     await pool.query(`delete from minerva_sessions where user_id = $1`, [userId]);
     return;
   }
-  const store = await readStore();
-  const sessions = Object.fromEntries(Object.entries(store.sessions || {}).filter(([, session]) => session.userId !== userId));
-  await writeLocalStore({ ...store, sessions });
+  await withLocalLock(async () => {
+    const store = await readStore();
+    const sessions = Object.fromEntries(Object.entries(store.sessions || {}).filter(([, session]) => session.userId !== userId));
+    await writeLocalStore({ ...store, sessions });
+  });
 }
 
 function dataForSession(data, session) {
@@ -374,21 +666,155 @@ function mergeUserData(currentData, incomingData, session) {
 }
 
 /**
- * Atualiza o documento central sob bloqueio de linha no Postgres. Sem esse
- * bloqueio, duas pessoas salvando quase juntas podem ler a mesma versão e a
- * última gravação apagar a primeira, mesmo quando o merge por usuário está
- * correto.
+ * Leitura eficiente por sessão: no Postgres, alunos comuns leem APENAS a
+ * própria linha em `minerva_user_state` + o estado compartilhado, sem carregar
+ * nem desserializar os dados dos outros usuários.
  */
-async function mutateData(mutator) {
+async function readDataForSession(session) {
+  if (!pool) {
+    const store = await readStore();
+    return dataForSession(store.data, session);
+  }
+  await ensurePostgres();
+  if (session.isAdmin) {
+    const store = await readStore();
+    return dataForSession(store.data, session);
+  }
+  const [slice, shared] = await Promise.all([readUserSlicePostgres(session.userId), readSharedState(pool)]);
+  if (slice?.user?.isAdmin) {
+    const store = await readStore();
+    return dataForSession(store.data, session);
+  }
+  return combineSlicesToData(slice ? [slice] : [], shared);
+}
+
+/**
+ * Gravação isolada por usuário no Postgres: trava (`FOR UPDATE`) SOMENTE a
+ * linha do próprio usuário em `minerva_user_state`. Alunos salvando ao mesmo
+ * tempo nunca bloqueiam uns aos outros.
+ */
+async function saveDataForSession(incomingRaw, session) {
+  if (!pool) {
+    const nextData = await mutateData((currentData) => mergeUserData(currentData, incomingRaw, session));
+    return dataForSession(nextData, session);
+  }
+  await ensurePostgres();
+  const incoming = sanitizeData(incomingRaw);
+  const incomingHasComments = Array.isArray(incomingRaw?.comments);
+  const incomingHasSuggestions = Array.isArray(incomingRaw?.suggestions);
+  const incomingHasUpdates = Array.isArray(incomingRaw?.updates);
+  const userId = session.userId;
+
+  // Se for admin enviando snapshot completo de todos os usuários, fazemos a
+  // operação completa (usada pelo Painel Admin).
+  if (session.isAdmin && incoming.users.length > 1) {
+    const allIdsResult = await pool.query(`select user_id from minerva_user_state`);
+    const incomingIds = new Set(incoming.users.map((u) => u.id));
+    const completeSnapshot = allIdsResult.rows.every((row) => incomingIds.has(row.user_id));
+    if (completeSnapshot) {
+      const currentShared = await readSharedState(pool);
+      const nextFull = {
+        ...incoming,
+        comments: incomingHasComments ? incoming.comments : currentShared.comments,
+        suggestions: incomingHasSuggestions ? incoming.suggestions : currentShared.suggestions,
+        updates: incomingHasUpdates ? incoming.updates : currentShared.updates,
+      };
+      await saveData(nextFull);
+      return nextFull;
+    }
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const rowRes = await client.query(`select data from minerva_user_state where user_id = $1 for update`, [userId]);
+    const existingSlice = rowRes.rows[0]?.data ? sanitizeUserSlice(rowRes.rows[0].data) : null;
+    const existingUser = existingSlice?.user || null;
+    const incomingUser = incoming.users.find((u) => u.id === userId);
+    const mergedUser = existingUser
+      ? safeUser({ ...existingUser, ...(incomingUser || {}), id: userId, isAdmin: existingUser.isAdmin })
+      : incomingUser
+        ? safeUser({ ...incomingUser, id: userId, isAdmin: false })
+        : null;
+
+    const nextSlice = mergedUser
+      ? {
+          user: mergedUser,
+          subjects: incoming.subjects.filter((item) => item.userId === userId),
+          materials: incoming.materials.filter((item) => item.userId === userId),
+          tasks: incoming.tasks.filter((item) => item.userId === userId),
+          chats: incoming.chats.filter((item) => item.userId === userId),
+          sessions: incoming.sessions.filter((item) => item.userId === userId),
+          flashcards: incoming.flashcards.filter((item) => item.userId === userId),
+        }
+      : existingSlice;
+
+    if (nextSlice?.user) {
+      await client.query(
+        `insert into minerva_user_state (user_id, name_lower, data, updated_at)
+         values ($1, $2, $3::jsonb, now())
+         on conflict (user_id) do update set name_lower = excluded.name_lower, data = excluded.data, updated_at = now()`,
+        [userId, String(nextSlice.user.name || userId).trim().toLowerCase(), JSON.stringify(nextSlice)],
+      );
+    }
+
+    const shared = await readSharedState(client);
+    const updateShared = async (key, incomingList) => {
+      const locked = await client.query(`select data from minerva_shared_state where key = $1 for update`, [key]);
+      const currentList = Array.isArray(locked.rows[0]?.data) ? locked.rows[0].data : [];
+      const nextList = [...currentList.filter((item) => item.userId !== userId), ...incomingList.filter((item) => item.userId === userId)];
+      await client.query(
+        `insert into minerva_shared_state (key, data, updated_at) values ($1, $2::jsonb, now())
+         on conflict (key) do update set data = excluded.data, updated_at = now()`,
+        [key, JSON.stringify(nextList)],
+      );
+      shared[key] = nextList;
+    };
+
+    if (incomingHasComments) await updateShared("comments", incoming.comments);
+    if (incomingHasSuggestions) await updateShared("suggestions", incoming.suggestions);
+    if (incomingHasUpdates && (session.isAdmin || existingUser?.isAdmin)) {
+      await client.query(
+        `insert into minerva_shared_state (key, data, updated_at) values ('updates', $1::jsonb, now())
+         on conflict (key) do update set data = excluded.data, updated_at = now()`,
+        [JSON.stringify(incoming.updates)],
+      );
+      shared.updates = incoming.updates;
+    }
+
+    await client.query("commit");
+    if (session.isAdmin || existingUser?.isAdmin) {
+      const store = await readStore();
+      return dataForSession(store.data, session);
+    }
+    return combineSlicesToData(nextSlice ? [nextSlice] : [], shared);
+  } catch (error) {
+    await client.query("rollback").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function mutateUserSlice(userId, mutator) {
   if (pool) {
     await ensurePostgres();
     const client = await pool.connect();
     try {
       await client.query("begin");
-      const result = await client.query(`select data from minerva_state where id = $1 for update`, ["main"]);
-      const current = sanitizeData(result.rows[0]?.data || emptyData());
-      const next = sanitizeData(await mutator(current));
-      await client.query(`update minerva_state set data = $2::jsonb, updated_at = now() where id = $1`, ["main", JSON.stringify(next)]);
+      const rowRes = await client.query(`select data from minerva_user_state where user_id = $1 for update`, [userId]);
+      if (!rowRes.rows[0]) {
+        await client.query("rollback");
+        return null;
+      }
+      const current = sanitizeUserSlice(rowRes.rows[0].data);
+      const next = sanitizeUserSlice(await mutator(current), current.user);
+      if (next?.user) {
+        await client.query(
+          `update minerva_user_state set name_lower = $2, data = $3::jsonb, updated_at = now() where user_id = $1`,
+          [userId, String(next.user.name || userId).trim().toLowerCase(), JSON.stringify(next)],
+        );
+      }
       await client.query("commit");
       return next;
     } catch (error) {
@@ -399,10 +825,44 @@ async function mutateData(mutator) {
     }
   }
 
-  const store = await readStore();
-  const next = sanitizeData(await mutator(store.data));
-  await writeLocalStore({ ...store, data: next });
-  return next;
+  let updatedSlice = null;
+  await mutateData(async (currentData) => {
+    const user = currentData.users.find((u) => u.id === userId);
+    if (!user) return currentData;
+    const current = sliceFromFullData(currentData, user);
+    const next = sanitizeUserSlice(await mutator(current), user);
+    updatedSlice = next;
+    return {
+      ...currentData,
+      users: next.user ? currentData.users.map((u) => (u.id === userId ? next.user : u)) : currentData.users,
+      subjects: [...currentData.subjects.filter((i) => i.userId !== userId), ...next.subjects],
+      materials: [...currentData.materials.filter((i) => i.userId !== userId), ...next.materials],
+      tasks: [...currentData.tasks.filter((i) => i.userId !== userId), ...next.tasks],
+      chats: [...currentData.chats.filter((i) => i.userId !== userId), ...next.chats],
+      sessions: [...currentData.sessions.filter((i) => i.userId !== userId), ...next.sessions],
+      flashcards: [...currentData.flashcards.filter((i) => i.userId !== userId), ...next.flashcards],
+    };
+  });
+  return updatedSlice;
+}
+
+/**
+ * Atualiza o documento inteiro (usado em modo local-file ou operações admin).
+ */
+async function mutateData(mutator) {
+  if (pool) {
+    const store = await readStore();
+    const next = sanitizeData(await mutator(store.data));
+    await saveData(next);
+    return next;
+  }
+
+  return withLocalLock(async () => {
+    const store = await readStore();
+    const next = sanitizeData(await mutator(store.data));
+    await writeLocalStore({ ...store, data: next });
+    return next;
+  });
 }
 
 async function createSession(userId, isAdmin) {
@@ -459,15 +919,45 @@ async function readSession(req) {
  */
 export async function mineSessionOk(req, res) {
   if (req.method !== "POST") return true;
+  let session = null;
   try {
-    if (await readSession(req)) return true;
+    session = await readSession(req);
   } catch (error) {
     console.error("[mine] sessao", error);
     sendJson(req, res, 503, { error: "Não consegui conferir sua sessão agora. Tente de novo em instantes.", code: "session_check" });
     return false;
   }
-  sendJson(req, res, 401, { error: "Entre na sua conta para conversar com a Mine.", code: "login_required" });
-  return false;
+  if (!session) {
+    sendJson(req, res, 401, { error: "Entre na sua conta para conversar com a Mine.", code: "login_required" });
+    return false;
+  }
+  if (pool) {
+    const perMin = Math.max(1, Number(process.env.MINE_RATE_PER_MINUTE) || 20);
+    const perHour = Math.max(1, Number(process.env.MINE_RATE_PER_HOUR) || 120);
+    const minCheck = await consumeDbRateLimit(`mine:min:${session.userId}`, perMin, 60_000);
+    if (!minCheck.allowed) {
+      sendJson(
+        req,
+        res,
+        429,
+        { error: "A Mine está recebendo muitas solicitações agora. Tente novamente em alguns instantes.", code: "rate_limit" },
+        { "retry-after": String(minCheck.retryAfterSeconds) },
+      );
+      return false;
+    }
+    const hourCheck = await consumeDbRateLimit(`mine:hour:${session.userId}`, perHour, 3_600_000);
+    if (!hourCheck.allowed) {
+      sendJson(
+        req,
+        res,
+        429,
+        { error: "A Mine atingiu o limite de perguntas por hora. Tente novamente em breve.", code: "rate_limit" },
+        { "retry-after": String(hourCheck.retryAfterSeconds) },
+      );
+      return false;
+    }
+  }
+  return true;
 }
 
 async function requireSession(req, res) {
@@ -664,41 +1154,121 @@ function adminPasswordMatches(value) {
   return provided.length === target.length && timingSafeEqual(provided, target);
 }
 
-function sendJson(req, res, status, payload) {
-  const origin = process.env.PUBLIC_APP_ORIGIN || req.headers.origin || "*";
+const DEFAULT_ALLOWED_ORIGINS = ["https://minerva-liart.vercel.app"];
+const localRateLimits = new Map();
+
+function clientIp(req) {
+  const forwarded = String(req.headers?.["x-forwarded-for"] || "");
+  return forwarded.split(",")[0].trim() || String(req.socket?.remoteAddress || "local");
+}
+
+export function resolveCorsOrigin(requestOrigin) {
+  const configured = String(process.env.PUBLIC_APP_ORIGIN || "")
+    .split(",")
+    .map((item) => item.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured]);
+  const incoming = String(requestOrigin || "").trim().replace(/\/+$/, "");
+  if (!incoming) return configured[0] || DEFAULT_ALLOWED_ORIGINS[0];
+  if (allowed.has(incoming)) return incoming;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(incoming)) return incoming;
+  return configured[0] || DEFAULT_ALLOWED_ORIGINS[0];
+}
+
+/**
+ * Rate limit persistente no Postgres (sobrevive entre instâncias serverless na
+ * Vercel), com fallback em memória no modo local-file.
+ */
+export async function consumeDbRateLimit(key, maxAttempts, windowMs) {
+  const now = Date.now();
+  if (pool) {
+    await ensurePostgres();
+    const resetAt = new Date(now + windowMs);
+    const result = await pool.query(
+      `insert into minerva_rate_limits (key, count, reset_at)
+       values ($1, 1, $2)
+       on conflict (key) do update set
+         count = case when minerva_rate_limits.reset_at <= now() then 1 else minerva_rate_limits.count + 1 end,
+         reset_at = case when minerva_rate_limits.reset_at <= now() then excluded.reset_at else minerva_rate_limits.reset_at end
+       returning count, extract(epoch from reset_at) * 1000 as reset_ms`,
+      [key, resetAt],
+    );
+    const row = result.rows[0];
+    const count = Number(row?.count || 1);
+    const resetMs = Number(row?.reset_ms || now + windowMs);
+    return {
+      allowed: count <= maxAttempts,
+      remaining: Math.max(0, maxAttempts - count),
+      retryAfterSeconds: Math.max(1, Math.ceil((resetMs - now) / 1000)),
+    };
+  }
+
+  if (localRateLimits.size > 2000) {
+    for (const [entryKey, entry] of localRateLimits) {
+      if (entry.resetAt <= now) localRateLimits.delete(entryKey);
+    }
+  }
+  const current = localRateLimits.get(key);
+  if (!current || current.resetAt <= now) {
+    localRateLimits.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, remaining: Math.max(0, maxAttempts - 1), retryAfterSeconds: Math.ceil(windowMs / 1000) };
+  }
+  current.count += 1;
+  return {
+    allowed: current.count <= maxAttempts,
+    remaining: Math.max(0, maxAttempts - current.count),
+    retryAfterSeconds: Math.max(1, Math.ceil((current.resetAt - now) / 1000)),
+  };
+}
+
+function sendJson(req, res, status, payload, extraHeaders = {}) {
+  const origin = resolveCorsOrigin(req.headers?.origin);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "access-control-allow-origin": origin,
     "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
     "access-control-allow-headers": "content-type, authorization",
     "vary": "Origin",
+    ...extraHeaders,
   });
   res.end(JSON.stringify(payload));
 }
 
-function sendError(req, res, status, message) {
-  sendJson(req, res, status, { error: message });
+function sendError(req, res, status, message, extraHeaders = {}) {
+  sendJson(req, res, status, { error: message }, extraHeaders);
 }
 
 async function handleRegister(req, res) {
+  const ip = clientIp(req);
+  const regLimit = await consumeDbRateLimit(`auth:register:${ip}`, 5, 15 * 60_000);
+  if (!regLimit.allowed) {
+    sendError(req, res, 429, "Muitas tentativas de cadastro. Aguarde alguns minutos e tente novamente.", {
+      "retry-after": String(regLimit.retryAfterSeconds),
+    });
+    return;
+  }
+
   const body = await readJson(req);
   const name = String(body.name || "").trim();
   const password = String(body.password || "");
   const wantsAdmin = Boolean(body.adminMode);
 
-  if (!name || password.length < 3) {
-    sendError(req, res, 400, "Preencha nome e senha com pelo menos 3 caracteres.");
+  if (!name || password.length < 6) {
+    sendError(req, res, 400, "Preencha nome e senha com pelo menos 6 caracteres.");
     return;
   }
-  if (wantsAdmin && !adminPasswordMatches(String(body.adminPassword || ""))) {
-    sendError(req, res, 403, "Senha administrativa incorreta.");
-    return;
-  }
-
-  const store = await readStore();
-  if (store.data.users.some((user) => user.name.toLowerCase() === name.toLowerCase())) {
-    sendError(req, res, 409, "Já existe uma conta com esse nome.");
-    return;
+  if (wantsAdmin) {
+    const adminLimit = await consumeDbRateLimit(`auth:admin:${ip}`, 5, 30 * 60_000);
+    if (!adminLimit.allowed) {
+      sendError(req, res, 429, "Muitas tentativas de acesso administrativo. Tente novamente mais tarde.", {
+        "retry-after": String(adminLimit.retryAfterSeconds),
+      });
+      return;
+    }
+    if (!adminPasswordMatches(String(body.adminPassword || ""))) {
+      sendError(req, res, 403, "Senha administrativa incorreta.");
+      return;
+    }
   }
 
   const user = safeUser({
@@ -711,39 +1281,152 @@ async function handleRegister(req, res) {
     // como estavam: o padrao geral (defaultSettings) nao mudou.
     settings: { ...defaultSettings(name), hideFromRanking: true },
   });
-  const nextData = await saveData({ ...store.data, users: [...store.data.users, user] });
+
+  if (pool) {
+    await ensurePostgres();
+    const slice = emptyUserSlice(user);
+    const inserted = await pool.query(
+      `insert into minerva_user_state (user_id, name_lower, data, updated_at)
+       values ($1, $2, $3::jsonb, now())
+       on conflict (name_lower) do nothing
+       returning user_id`,
+      [user.id, name.toLowerCase(), JSON.stringify(slice)],
+    );
+    if (!inserted.rows.length) {
+      sendError(req, res, 409, "Já existe uma conta com esse nome.");
+      return;
+    }
+  } else {
+    let duplicate = false;
+    await mutateData((currentData) => {
+      if (currentData.users.some((existing) => existing.name.toLowerCase() === name.toLowerCase())) {
+        duplicate = true;
+        return currentData;
+      }
+      return { ...currentData, users: [...currentData.users, user] };
+    });
+    if (duplicate) {
+      sendError(req, res, 409, "Já existe uma conta com esse nome.");
+      return;
+    }
+  }
+
+  const recoveryCode = generateRecoveryCode();
   await saveCredential(user.id, await hashPassword(password));
+  await saveRecoveryCode(user.id, recoveryCode);
   const token = await createSession(user.id, wantsAdmin);
-  sendJson(req, res, 201, { token, user, data: dataForSession(nextData, { userId: user.id, isAdmin: wantsAdmin }) });
+  const sessionData = await readDataForSession({ userId: user.id, isAdmin: wantsAdmin });
+  sendJson(req, res, 201, { token, user, data: sessionData, recoveryCode });
 }
 
 async function handleLogin(req, res) {
+  const ip = clientIp(req);
   const body = await readJson(req);
   const name = String(body.name || "").trim();
   const password = String(body.password || "");
   const wantsAdmin = Boolean(body.adminMode);
-  const store = await readStore();
-  const user = store.data.users.find((item) => item.name.toLowerCase() === name.toLowerCase());
 
-  if (!user || !(await verifyPassword(password, store.credentials[user.id]))) {
+  const loginLimit = await consumeDbRateLimit(`auth:login:${ip}:${name.toLowerCase() || "_"}`, 10, 15 * 60_000);
+  if (!loginLimit.allowed) {
+    sendError(req, res, 429, "Muitas tentativas de entrada. Aguarde alguns minutos e tente novamente.", {
+      "retry-after": String(loginLimit.retryAfterSeconds),
+    });
+    return;
+  }
+
+  let user = null;
+  if (pool) {
+    const slice = await readUserSliceByNamePostgres(name);
+    user = slice?.user || null;
+  } else {
+    const store = await readStore();
+    user = store.data.users.find((item) => item.name.toLowerCase() === name.toLowerCase()) || null;
+  }
+
+  const storedHash = user ? await readCredential(user.id) : null;
+  if (!user || !(await verifyPassword(password, storedHash))) {
     sendError(req, res, 401, "Conta não encontrada ou senha incorreta.");
     return;
   }
-  if (wantsAdmin && !adminPasswordMatches(String(body.adminPassword || ""))) {
-    sendError(req, res, 403, "Senha administrativa incorreta.");
-    return;
+  if (wantsAdmin) {
+    const adminLimit = await consumeDbRateLimit(`auth:admin:${ip}`, 5, 30 * 60_000);
+    if (!adminLimit.allowed) {
+      sendError(req, res, 429, "Muitas tentativas de acesso administrativo. Tente novamente mais tarde.", {
+        "retry-after": String(adminLimit.retryAfterSeconds),
+      });
+      return;
+    }
+    if (!adminPasswordMatches(String(body.adminPassword || ""))) {
+      sendError(req, res, 403, "Senha administrativa incorreta.");
+      return;
+    }
   }
 
   let nextUser = user;
-  let nextData = store.data;
   if (wantsAdmin && !user.isAdmin) {
-    nextUser = { ...user, isAdmin: true };
-    nextData = await saveData({ ...store.data, users: store.data.users.map((item) => (item.id === user.id ? nextUser : item)) });
+    const promoted = await mutateUserSlice(user.id, (slice) => ({
+      ...slice,
+      user: { ...slice.user, isAdmin: true },
+    }));
+    if (promoted?.user) nextUser = promoted.user;
   }
 
   const sessionIsAdmin = wantsAdmin || Boolean(nextUser.isAdmin);
   const token = await createSession(nextUser.id, sessionIsAdmin);
-  sendJson(req, res, 200, { token, user: nextUser, data: dataForSession(nextData, { userId: nextUser.id, isAdmin: sessionIsAdmin }) });
+  const sessionData = await readDataForSession({ userId: nextUser.id, isAdmin: sessionIsAdmin });
+  sendJson(req, res, 200, { token, user: nextUser, data: sessionData });
+}
+
+async function handleRecover(req, res) {
+  const ip = clientIp(req);
+  const body = await readJson(req);
+  const name = String(body.name || "").trim();
+  const recoveryCode = String(body.recoveryCode || "").trim();
+  const newPassword = String(body.newPassword || "");
+
+  const recoverLimit = await consumeDbRateLimit(`auth:recover:${ip}:${name.toLowerCase() || "_"}`, 5, 15 * 60_000);
+  if (!recoverLimit.allowed) {
+    sendError(req, res, 429, "Muitas tentativas de recuperação. Aguarde alguns minutos e tente novamente.", {
+      "retry-after": String(recoverLimit.retryAfterSeconds),
+    });
+    return;
+  }
+
+  if (!name || !recoveryCode || newPassword.length < 6) {
+    sendError(req, res, 400, "Informe o nome da conta, o código de recuperação e uma nova senha com pelo menos 6 caracteres.");
+    return;
+  }
+
+  let user = null;
+  if (pool) {
+    const slice = await readUserSliceByNamePostgres(name);
+    user = slice?.user || null;
+  } else {
+    const store = await readStore();
+    user = store.data.users.find((item) => item.name.toLowerCase() === name.toLowerCase()) || null;
+  }
+
+  const storedCodeHash = user ? await readRecoveryHash(user.id) : null;
+  if (!user || !storedCodeHash || !(await verifyPassword(normalizeRecoveryCode(recoveryCode), storedCodeHash))) {
+    sendError(req, res, 401, "Conta ou código de recuperação inválido.");
+    return;
+  }
+
+  const nextRecoveryCode = generateRecoveryCode();
+  await saveCredential(user.id, await hashPassword(newPassword));
+  await saveRecoveryCode(user.id, nextRecoveryCode);
+  await deleteUserSessions(user.id);
+  const token = await createSession(user.id, Boolean(user.isAdmin));
+  const sessionData = await readDataForSession({ userId: user.id, isAdmin: Boolean(user.isAdmin) });
+  sendJson(req, res, 200, { token, user, data: sessionData, recoveryCode: nextRecoveryCode });
+}
+
+async function handleRegenerateRecoveryCode(req, res) {
+  const session = await requireSession(req, res);
+  if (!session) return;
+  const recoveryCode = generateRecoveryCode();
+  await saveRecoveryCode(session.userId, recoveryCode);
+  sendJson(req, res, 200, { recoveryCode });
 }
 
 /**
@@ -1453,8 +2136,26 @@ async function handleProfile(req, res, targetId) {
   const session = await requireSession(req, res);
   if (!session) return;
 
-  const store = await readStore();
-  const alvo = store.data.users.find((user) => user.id === targetId);
+  let alvo = null;
+  let scope = null;
+  if (pool) {
+    const slice = await readUserSlicePostgres(targetId);
+    if (slice?.user) {
+      alvo = slice.user;
+      scope = {
+        subjects: slice.subjects,
+        materials: slice.materials,
+        tasks: slice.tasks,
+        chats: slice.chats,
+        sessions: slice.sessions,
+        flashcards: slice.flashcards,
+      };
+    }
+  } else {
+    const store = await readStore();
+    alvo = store.data.users.find((user) => user.id === targetId) || null;
+    if (alvo) scope = scopesByUser(store.data, [alvo.id]).get(alvo.id);
+  }
   if (!alvo) {
     sendError(req, res, 404, "Perfil não encontrado.");
     return;
@@ -1477,7 +2178,6 @@ async function handleProfile(req, res, targetId) {
     return;
   }
 
-  const scope = scopesByUser(store.data, [alvo.id]).get(alvo.id);
   const stats = gamificationStats(scope);
   const xp = totalXp(stats);
   const windows = rankingWindows();
@@ -1500,9 +2200,16 @@ async function handleProfile(req, res, targetId) {
  * separadamente mantém o ranking leve e evita descartar imagens por tamanho.
  */
 async function handleAvatar(req, res, targetId) {
-  const store = await readStore();
-  const user = store.data.users.find((item) => item.id === targetId);
-  const avatar = String(user?.settings?.avatar || "");
+  let avatar = "";
+  if (pool) {
+    await ensurePostgres();
+    const result = await pool.query(`select data->'user'->'settings'->>'avatar' as avatar from minerva_user_state where user_id = $1`, [targetId]);
+    avatar = String(result.rows[0]?.avatar || "");
+  } else {
+    const store = await readStore();
+    const user = store.data.users.find((item) => item.id === targetId);
+    avatar = String(user?.settings?.avatar || "");
+  }
   const match = avatar.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([a-z0-9+/=]+)$/i);
   if (!match) {
     sendError(req, res, 404, "Foto não encontrada.");
@@ -1535,19 +2242,14 @@ async function handleOwnProfileUpdate(req, res) {
     return;
   }
 
-  let updated = null;
-  await mutateData((currentData) => {
-    const current = currentData.users.find((user) => user.id === session.userId);
-    if (!current) return currentData;
-    updated = safeUser({
-      ...current,
-      settings: { ...current.settings, avatar },
-    });
-    return {
-      ...currentData,
-      users: currentData.users.map((user) => (user.id === updated.id ? updated : user)),
-    };
-  });
+  const nextSlice = await mutateUserSlice(session.userId, (slice) => ({
+    ...slice,
+    user: safeUser({
+      ...slice.user,
+      settings: { ...slice.user.settings, avatar },
+    }),
+  }));
+  const updated = nextSlice?.user || null;
   if (!updated) {
     sendError(req, res, 404, "Conta nao encontrada.");
     return;
@@ -1559,14 +2261,53 @@ async function handleDeleteUser(req, res, targetId) {
   const session = await requireSession(req, res);
   if (!session) return;
 
+  if (targetId === session.userId) {
+    sendError(req, res, 400, "Você não pode excluir a conta que está usando agora.");
+    return;
+  }
+
+  if (pool) {
+    await ensurePostgres();
+    const actorSlice = await readUserSlicePostgres(session.userId);
+    if (!session.isAdmin && !actorSlice?.user?.isAdmin) {
+      sendError(req, res, 403, "Apenas administradores podem excluir contas.");
+      return;
+    }
+    const deleted = await pool.query(`delete from minerva_user_state where user_id = $1 returning user_id`, [targetId]);
+    if (!deleted.rows.length) {
+      sendError(req, res, 404, "Conta não encontrada.");
+      return;
+    }
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      for (const sharedKey of ["comments", "suggestions"]) {
+        const resShared = await client.query(`select data from minerva_shared_state where key = $1 for update`, [sharedKey]);
+        const list = Array.isArray(resShared.rows[0]?.data) ? resShared.rows[0].data : [];
+        const filtered = list.filter((item) => item.userId !== targetId);
+        await client.query(`update minerva_shared_state set data = $2::jsonb, updated_at = now() where key = $1`, [
+          sharedKey,
+          JSON.stringify(filtered),
+        ]);
+      }
+      await client.query("commit");
+    } catch (error) {
+      await client.query("rollback").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    await deleteCredential(targetId);
+    await deleteUserSessions(targetId);
+    const nextData = await readDataForSession(session);
+    sendJson(req, res, 200, { ok: true, data: nextData, database: "postgres" });
+    return;
+  }
+
   const store = await readStore();
   const actor = store.data.users.find((user) => user.id === session.userId);
   if (!session.isAdmin && !actor?.isAdmin) {
     sendError(req, res, 403, "Apenas administradores podem excluir contas.");
-    return;
-  }
-  if (targetId === session.userId) {
-    sendError(req, res, 400, "Você não pode excluir a conta que está usando agora.");
     return;
   }
   const target = store.data.users.find((user) => user.id === targetId);
@@ -1575,21 +2316,21 @@ async function handleDeleteUser(req, res, targetId) {
     return;
   }
 
-  const nextData = await saveData({
-    ...store.data,
-    users: store.data.users.filter((user) => user.id !== targetId),
-    subjects: store.data.subjects.filter((item) => item.userId !== targetId),
-    materials: store.data.materials.filter((item) => item.userId !== targetId),
-    tasks: store.data.tasks.filter((item) => item.userId !== targetId),
-    chats: store.data.chats.filter((item) => item.userId !== targetId),
-    sessions: store.data.sessions.filter((item) => item.userId !== targetId),
-    flashcards: store.data.flashcards.filter((item) => item.userId !== targetId),
-    comments: store.data.comments.filter((item) => item.userId !== targetId),
-    suggestions: store.data.suggestions.filter((item) => item.userId !== targetId),
-  });
+  const nextData = await mutateData((current) => ({
+    ...current,
+    users: current.users.filter((user) => user.id !== targetId),
+    subjects: current.subjects.filter((item) => item.userId !== targetId),
+    materials: current.materials.filter((item) => item.userId !== targetId),
+    tasks: current.tasks.filter((item) => item.userId !== targetId),
+    chats: current.chats.filter((item) => item.userId !== targetId),
+    sessions: current.sessions.filter((item) => item.userId !== targetId),
+    flashcards: current.flashcards.filter((item) => item.userId !== targetId),
+    comments: current.comments.filter((item) => item.userId !== targetId),
+    suggestions: current.suggestions.filter((item) => item.userId !== targetId),
+  }));
   await deleteCredential(targetId);
   await deleteUserSessions(targetId);
-  sendJson(req, res, 200, { ok: true, data: dataForSession(nextData, session), database: pool ? "postgres" : "local-file" });
+  sendJson(req, res, 200, { ok: true, data: dataForSession(nextData, session), database: "local-file" });
 }
 
 export async function handleDataRequest(req, res) {
@@ -1609,8 +2350,8 @@ export async function handleDataRequest(req, res) {
     if (url.pathname === "/api/data" && req.method === "GET") {
       const session = await requireSession(req, res);
       if (!session) return true;
-      const store = await readStore();
-      sendJson(req, res, 200, { data: dataForSession(store.data, session), database: pool ? "postgres" : "local-file" });
+      const data = await readDataForSession(session);
+      sendJson(req, res, 200, { data, database: pool ? "postgres" : "local-file" });
       return true;
     }
 
@@ -1618,8 +2359,8 @@ export async function handleDataRequest(req, res) {
       const session = await requireSession(req, res);
       if (!session) return true;
       const body = await readJson(req);
-      const nextData = await mutateData((currentData) => mergeUserData(currentData, body.data || body, session));
-      sendJson(req, res, 200, { data: dataForSession(nextData, session), database: pool ? "postgres" : "local-file" });
+      const data = await saveDataForSession(body.data || body, session);
+      sendJson(req, res, 200, { data, database: pool ? "postgres" : "local-file" });
       return true;
     }
 
@@ -1823,6 +2564,16 @@ export async function handleDataRequest(req, res) {
 
     if ((url.pathname === "/api/auth/login" || url.pathname === "/api/login") && req.method === "POST") {
       await handleLogin(req, res);
+      return true;
+    }
+
+    if ((url.pathname === "/api/auth/recover" || url.pathname === "/api/recover") && req.method === "POST") {
+      await handleRecover(req, res);
+      return true;
+    }
+
+    if (url.pathname === "/api/recovery-code" && req.method === "POST") {
+      await handleRegenerateRecoveryCode(req, res);
       return true;
     }
   } catch (error) {

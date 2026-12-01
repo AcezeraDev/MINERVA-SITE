@@ -129,16 +129,7 @@ import {
 } from "lucide-react";
 import "./fonts";
 import "./index.css";
-import {
-  ActivityChart,
-  ConsistencyHeatmap,
-  dailySeries,
-  focusMinutes,
-  humanMinutes,
-  MasteryBars,
-  SessionMix,
-  type MasteryRow,
-} from "./insights";
+import { dailySeries, focusMinutes, type MasteryRow } from "./insights";
 import {
   AnimatedBar,
   CountUp,
@@ -221,7 +212,6 @@ import {
   setSoundsEnabled,
 } from "./caderno";
 import { PencilTimer } from "./caderno/PencilTimer";
-import { InkBarChart, LevelStamp, StickerBook } from "./caderno/Progress";
 import { BookshelfPodium } from "./caderno/Bookshelf";
 import { MineFace } from "./caderno/MineFace";
 import { HomeEstante, type DiaSemana, type ItemFicha, type MateriaEstante, type PassoHoje } from "./home/HomeEstante";
@@ -231,8 +221,8 @@ import { MineWelcome } from "./caderno/MineWelcome";
 import { CadernoSplash } from "./caderno/Splash";
 import { MineTour, tourSteps } from "./caderno/MineTour";
 import { ConquistaCard } from "./caderno/Conquista";
-import { LiveMindMap, type MindNode } from "./caderno/LiveMindMap";
 import { LoginScreen } from "./caderno/Login";
+import { AppErrorBoundary } from "./caderno/ErrorBoundary";
 import { Estante } from "./caderno/Estante";
 import { PageCurl, pageCurlVariants } from "./caderno/PageCurl";
 import "./caderno/caderno-mesa.css";
@@ -308,6 +298,12 @@ const TaskEditor = React.lazy(() => import("./agenda/TaskEditor").then((m) => ({
 const ComoUsarView = React.lazy(() => import("./guia/ComoUsarView").then((m) => ({ default: m.ComoUsarView })));
 const Pets = React.lazy(() => import("./pets/Pets"));
 const MindmapModal = React.lazy(() => import("./mindmap/MindmapPanel").then((m) => ({ default: m.MindmapModal })));
+const ProgressView = React.lazy(() => import("./views/ProgressView").then((m) => ({ default: m.ProgressView })));
+const SearchView = React.lazy(() => import("./views/SearchView").then((m) => ({ default: m.SearchView })));
+const PlanView = React.lazy(() => import("./views/PlanView").then((m) => ({ default: m.PlanView })));
+const CommentsView = React.lazy(() => import("./views/CommunityViews").then((m) => ({ default: m.CommentsView })));
+const SuggestionsView = React.lazy(() => import("./views/CommunityViews").then((m) => ({ default: m.SuggestionsView })));
+const AboutView = React.lazy(() => import("./views/CommunityViews").then((m) => ({ default: m.AboutView })));
 
 /** Enquanto um pedaço do caderno carrega: um lápis girando no meio da folha. */
 export function PageLoading() {
@@ -318,7 +314,7 @@ export function PageLoading() {
   );
 }
 
-const logoMaskUrl = new URL("../assets/minerva_mark_mask.png", import.meta.url).href;
+const logoMaskUrl = new URL("../assets/minerva_mark_mask.webp", import.meta.url).href;
 const storageKey = "minerva-react-v2";
 const sessionStorageKey = "minerva-session-v1";
 const minePhotosStorageKey = "minerva-mine-photos-v1";
@@ -364,7 +360,7 @@ function saveAppearance(value: AppearanceChoice) {
   try {
     localStorage.setItem(appearanceStorageKey, JSON.stringify(value));
   } catch {
-    // Sem armazenamento local, a escolha permanece apenas nesta sessÃ£o.
+    // Sem armazenamento local, a escolha permanece apenas nesta sessão.
   }
 }
 
@@ -512,7 +508,7 @@ export type User = {
     avatar?: string;
     /** Uma linha sobre a pessoa, no perfil. */
     bio?: string;
-    /** Tema e cor seguem a conta e tambÃ©m colorem a tela de entrada. */
+    /** Tema e cor seguem a conta e também colorem a tela de entrada. */
     themeMode?: ThemeMode;
     /** A pessoa escolheu o tema no botão. Sem isso, vale o padrão (branco):
      * contas antigas guardavam "dark" só porque era o padrão do servidor. */
@@ -552,7 +548,7 @@ export type Material = {
   createdAt: number;
 };
 
-type LibraryResult = {
+export type LibraryResult = {
   id: string;
   title: string;
   authors: string[];
@@ -564,7 +560,7 @@ type LibraryResult = {
   source: "Open Library";
 };
 
-type ResearchResult = {
+export type ResearchResult = {
   id: string;
   title: string;
   authors: string[];
@@ -883,11 +879,12 @@ type SessionState = {
 export type SyncStatus = "conectando" | "online" | "salvando" | "offline";
 
 type AuthPayload = {
-  mode: "login" | "register";
+  mode: "login" | "register" | "recover";
   name: string;
   password: string;
   adminMode: boolean;
   adminPassword: string;
+  recoveryCode?: string;
 };
 
 type IconName =
@@ -1297,7 +1294,7 @@ export function toggleStudied(material: Material, studied: boolean): Material {
   return { ...material, studied, studiedAt: studied ? Date.now() : undefined };
 }
 
-function addDays(days: number) {
+export function addDays(days: number) {
   return today() + days * 86400000;
 }
 
@@ -1494,7 +1491,7 @@ function timeLabel(timestamp: number) {
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date(timestamp));
 }
 
-function activityAge(timestamp: number) {
+export function activityAge(timestamp: number) {
   const elapsed = Math.max(0, Date.now() - timestamp);
   const minutes = Math.floor(elapsed / 60000);
   if (minutes < 1) return "agora";
@@ -1608,6 +1605,7 @@ function App() {
   }, []);
   // O botão do globo só aparece se o servidor disser que a busca está ligada.
   const [mineWebAvailable, setMineWebAvailable] = useState(false);
+  const [recoveryCodeBanner, setRecoveryCodeBanner] = useState("");
   const [navHidden, setNavHiddenState] = useState(() => readNavHidden());
   const saveReadyRef = useRef(false);
   const skipNextSaveRef = useRef(false);
@@ -1858,6 +1856,7 @@ function App() {
   const levelSeen = useRef<number | null>(null);
   // Nível novo abre a carteirinha para baixar/compartilhar.
   const [levelCard, setLevelCard] = useState<number | null>(null);
+  const [pendingLevelCard, setPendingLevelCard] = useState<number | null>(null);
   // O tour pode ser pedido de novo pelo perfil; a carteirinha, pelo Progresso.
   const [tourOpen, setTourOpen] = useState(false);
   useEffect(() => {
@@ -1900,11 +1899,32 @@ function App() {
         celebrate(window.innerWidth / 2, window.innerHeight * 0.4, { count: 90, spread: 2 });
         playChime();
         mineSays(`Subiu para o nível ${level}!`, "wow");
-        setLevelCard(level);
+        setPendingLevelCard(level);
       }, 400);
     }
     levelSeen.current = level;
   }, [rewards?.level]);
+  // A carteirinha é modal: aberta no meio de um formulário, ela tapava o botão
+  // de salvar (QA de 29/nov/2026, "Criar tarefa" só funcionou depois de fechá-la).
+  // Espera o aluno sair do formulário, do diálogo ou do campo em que digita.
+  useEffect(() => {
+    if (pendingLevelCard === null) return;
+    const busy = () => {
+      if (modalRef.current) return true;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) return true;
+      if (active?.closest("form, [role='dialog']")) return true;
+      return Boolean(document.querySelector("[role='dialog'][aria-modal='true'], dialog[open]"));
+    };
+    const tryOpen = () => {
+      if (busy()) return;
+      setLevelCard(pendingLevelCard);
+      setPendingLevelCard(null);
+    };
+    tryOpen();
+    const timer = window.setInterval(tryOpen, 1200);
+    return () => window.clearInterval(timer);
+  }, [pendingLevelCard]);
 
   // Trocar de matéria (ou os dados chegarem do servidor) abre a conversa mais
   // recente dela; as sugestões da conversa anterior não valem para esta.
@@ -2231,15 +2251,23 @@ function App() {
   }
 
   async function authenticate(payload: AuthPayload) {
-    const endpoint = payload.mode === "login" ? "/api/login" : "/api/register";
-    const response = await apiJson<{ token: string; user: User; data: AppData }>(endpoint, {
+    const endpoint = payload.mode === "login" ? "/api/login" : payload.mode === "recover" ? "/api/recover" : "/api/register";
+    const body =
+      payload.mode === "recover"
+        ? {
+            name: payload.name,
+            recoveryCode: payload.recoveryCode || "",
+            newPassword: payload.password,
+          }
+        : {
+            name: payload.name,
+            password: payload.password,
+            adminMode: payload.adminMode,
+            adminPassword: payload.adminPassword,
+          };
+    const response = await apiJson<{ token: string; user: User; data: AppData; recoveryCode?: string }>(endpoint, {
       method: "POST",
-      body: JSON.stringify({
-        name: payload.name,
-        password: payload.password,
-        adminMode: payload.adminMode,
-        adminPassword: payload.adminPassword,
-      }),
+      body: JSON.stringify(body),
     });
     const session = {
       currentUserId: response.user.id,
@@ -2251,8 +2279,23 @@ function App() {
     saveSession(session);
     setData(withSession(coerceData(response.data), session));
     setSyncStatus("online");
+    if (response.recoveryCode) setRecoveryCodeBanner(response.recoveryCode);
     go("home");
   }
+
+  useEffect(() => {
+    if (!user) {
+      document.title = "Entrar — Minerva";
+      return;
+    }
+    if (route.view === "foco") return;
+    const subjectTitle =
+      route.view === "subject" && route.id
+        ? data.subjects.find((item) => item.id === route.id && item.userId === user.id)?.name
+        : undefined;
+    const label = subjectTitle || navItemOf(route.view)?.label || "Início";
+    document.title = `${label} — Minerva`;
+  }, [user, route.view, route.id, data.subjects]);
 
   function logout() {
     const blank = emptySession();
@@ -2302,7 +2345,7 @@ function App() {
     }
     if (route.view === "agenda") return <React.Suspense fallback={<PageLoading />}><AgendaView data={userData} user={user} setModal={setModal} update={update} notify={notify} /></React.Suspense>;
     if (route.view === "foco") return <FocusView data={userData} user={user} update={update} notify={notify} />;
-    if (route.view === "progress") return <ProgressView data={userData} user={user} />;
+    if (route.view === "progress") return <React.Suspense fallback={<PageLoading />}><ProgressView data={userData} user={user} /></React.Suspense>;
     if (route.view === "ranking") return <React.Suspense fallback={<PageLoading />}><RankingView user={user} update={update} notify={notify} /></React.Suspense>;
     if (route.view === "mine") {
       return (
@@ -3088,11 +3131,11 @@ function App() {
     if (route.view === "provas") return <React.Suspense fallback={<PageLoading />}><ProvasView data={userData} user={user} update={update} /></React.Suspense>;
     if (route.view === "videos") return <React.Suspense fallback={<PageLoading />}><VideosView data={userData} user={user} update={update} notify={notify} /></React.Suspense>;
     if (route.view === "idiomas") return <React.Suspense fallback={<PageLoading />}><IdiomasView data={userData} user={user} update={update} /></React.Suspense>;
-    if (route.view === "search") return <SearchView data={userData} user={user} query={query} setQuery={setQuery} update={update} notify={notify} />;
-    if (route.view === "plan") return <PlanView data={userData} update={update} user={user} notify={notify} />;
-    if (route.view === "comments") return <CommentsView data={userData} user={user} update={update} notify={notify} setModal={setModal} />;
-    if (route.view === "suggestions") return <SuggestionsView data={userData} user={user} update={update} notify={notify} setModal={setModal} />;
-    if (route.view === "about") return <AboutView />;
+    if (route.view === "search") return <React.Suspense fallback={<PageLoading />}><SearchView data={userData} user={user} query={query} setQuery={setQuery} update={update} notify={notify} /></React.Suspense>;
+    if (route.view === "plan") return <React.Suspense fallback={<PageLoading />}><PlanView data={userData} update={update} user={user} notify={notify} /></React.Suspense>;
+    if (route.view === "comments") return <React.Suspense fallback={<PageLoading />}><CommentsView data={userData} user={user} update={update} notify={notify} setModal={setModal} /></React.Suspense>;
+    if (route.view === "suggestions") return <React.Suspense fallback={<PageLoading />}><SuggestionsView data={userData} user={user} update={update} notify={notify} setModal={setModal} /></React.Suspense>;
+    if (route.view === "about") return <React.Suspense fallback={<PageLoading />}><AboutView /></React.Suspense>;
     if (route.view === "como-usar") return <React.Suspense fallback={<PageLoading />}><ComoUsarView /></React.Suspense>;
     if (route.view === "perfil") return <React.Suspense fallback={<PageLoading />}><ProfileView user={user} data={userData} update={update} notify={notify} logout={logout} targetId={route.id} /></React.Suspense>;
     if (route.view === "admin") return hasAdminAccess ? <React.Suspense fallback={<AdminSkeleton />}><AdminView data={data} syncStatus={syncStatus} databaseMode={databaseMode} section={route.id} currentUserId={user.id} onDeleteUser={requestDeleteUser} onDeleteComment={requestDeleteComment} update={update} notify={notify} setModal={setModal} themeMode={appearance.themeMode} onToggleTheme={() => changeAppearance({ themeMode: appearance.themeMode === "dark" ? "light" : "dark" })} /></React.Suspense> : <AdminRestrictedView />;
@@ -3194,7 +3237,7 @@ function App() {
               animate="animate"
               exit="exit"
             >
-              {content}
+              <AppErrorBoundary resetKey={`${route.view}:${route.id || ""}`}>{content}</AppErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </main>
@@ -3231,6 +3274,47 @@ function App() {
         ) : null}
       </AnimatePresence>
       <Toast message={toast} />
+      {recoveryCodeBanner ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="recovery-code-title"
+          className="fixed inset-0 z-[120] grid place-items-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-white/15 bg-panel p-6 shadow-2xl">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-mint">Guarde seu código</p>
+            <h2 id="recovery-code-title" className="mt-1 font-display text-2xl font-black">
+              Código de recuperação de senha
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-white/65">
+              Se você esquecer sua senha, use este código na tela de entrada para criar uma nova. Ele só aparece agora — anote ou copie!
+            </p>
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-mint/30 bg-mint/[0.08] px-4 py-3">
+              <code className="font-mono text-lg font-black tracking-wider text-mint">{recoveryCodeBanner}</code>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(recoveryCodeBanner).catch(() => {});
+                  notify("Código copiado!");
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.08] px-3 py-1.5 text-xs font-black hover:bg-white/[0.15]"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copiar
+              </button>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setRecoveryCodeBanner("")}
+                className="rounded-xl bg-mint px-4 py-2 text-sm font-black text-ink hover:brightness-105"
+              >
+                Já anotei
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </MotionPreference>
   );
 }
@@ -3832,7 +3916,7 @@ export function AppearanceControls({
   return (
     <div
       className={`appearance-controls flex items-center gap-1.5 rounded-[.85rem] border px-1.5 py-1 ${floating ? "fixed right-3 top-3 z-[70] sm:right-5 sm:top-5" : ""}`}
-      aria-label="AparÃªncia do site"
+      aria-label="Aparência do site"
     >
       {leading}
       <button
@@ -4028,7 +4112,7 @@ function splitHighlight(title: string): [string, string] {
   return [`${words.join(" ")} `, punct ? tail.slice(0, -punct.length) : tail];
 }
 
-function HighlightTitle({ text, className = "" }: { text: string; className?: string }) {
+export function HighlightTitle({ text, className = "" }: { text: string; className?: string }) {
   const [head, tail] = splitHighlight(text);
   const punct = text.trim().slice(head.length + tail.length);
   return (
@@ -4135,27 +4219,6 @@ function HomeView({
     }))
     .filter((entry) => entry.due > 0)
     .sort((a, b) => b.due - a.due);
-
-  // um nó por matéria: o globo é a leitura espacial dos mesmos números dos cards
-  const globeNodes: MindNode[] = data.subjects.map((subject) => {
-    const items = data.materials.filter((item) => item.subjectId === subject.id);
-    const done = items.filter((item) => item.studied).length;
-    const due = data.flashcards.filter((card) => card.subjectId === subject.id && card.dueAt <= now).length;
-    return {
-      id: subject.id,
-      label: subject.name,
-      color: subject.color,
-      value: items.length,
-      progress: percent(done, Math.max(items.length, 1)),
-      hint: items.length ? `${done}/${items.length} estudados` : "sem conteúdo ainda",
-      alert: due || undefined,
-      leaves: items
-        .slice()
-        .sort((a, b) => b.createdAt - a.createdAt)
-        .slice(0, 2)
-        .map((item) => item.title),
-    };
-  });
 
   const masteryRows: MasteryRow[] = data.subjects
     .map((subject) => {
@@ -4424,553 +4487,6 @@ function HomeView({
     />
   );
 }
-
-/**
- * Painel de comando da home. À esquerda a leitura em texto/números; à direita o
- * globo 3D com uma matéria por nó — as duas metades mostram os mesmos dados,
- * uma para ler e outra para explorar.
- */
-function CommandDeck({
-  nodes,
-  accentColor,
-  themeMode,
-  latestTitle,
-  days,
-  materials,
-  studied,
-  pending,
-  dueCards,
-  onCreate,
-}: {
-  nodes: MindNode[];
-  accentColor: string;
-  themeMode: ThemeMode;
-  latestTitle?: string;
-  days: number;
-  materials: number;
-  studied: number;
-  pending: number;
-  dueCards: number;
-  onCreate: () => void;
-}) {
-  const reduced = useSoftMotion();
-
-  return (
-    <section className="relative h-full min-h-[30rem] overflow-hidden rounded-[1.25rem] border border-white/[0.08] bg-[#171c1a]">
-      <span aria-hidden className="absolute inset-0 studio-paper-grid opacity-20" />
-      <span aria-hidden className="absolute inset-y-0 left-[42%] hidden w-px bg-white/[0.08] md:block" />
-
-      <div className="relative grid min-h-[30rem] md:grid-cols-[.82fr_1.18fr]">
-        <div className="flex min-w-0 flex-col justify-between border-b border-white/10 p-6 md:border-b-0 md:p-8">
-          <div>
-            <Pill icon={Brain}>Mente da Mine</Pill>
-            <h2 className="mt-5 max-w-md font-display text-[2rem] font-black leading-[1.02] tracking-[-.045em] md:text-[2.3rem]">
-              A mente da Mine conecta tudo o que você estuda.
-            </h2>
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-white/52">
-              {latestTitle
-                ? `Cada matéria alimenta novas conexões. Seu ponto mais recente foi ${latestTitle}.`
-                : "Crie uma matéria para a Mine começar a relacionar conteúdos, tarefas e revisões."}
-            </p>
-
-            {nodes.length ? (
-              <p className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-bold text-white/45">
-                <span className="text-mint">{nodes.length}</span>
-                {nodes.length === 1 ? "matéria no mapa" : "matérias no mapa"}
-                <span className="text-white/20">·</span>
-                <span className="text-cyanGlow">{studied}</span> já estudados
-                {dueCards ? (
-                  <>
-                    <span className="text-white/20">·</span>
-                    <span className="text-amberGlow">{dueCards}</span> revisões vencidas
-                  </>
-                ) : null}
-              </p>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={() => go("mine")}
-              className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-[.8rem] border border-mint/25 bg-mint/[0.08] px-4 text-[12px] font-black text-mint transition-control duration-control hover:border-mint/55 hover:bg-mint/[0.14]"
-            >
-              <Bot className="h-4 w-4" />
-              Conversar com a Mine
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="mt-8 grid grid-cols-3 border-y border-white/10">
-            <div className="py-4 pr-3">
-              <p className="font-display text-2xl font-black tabular">{materials}</p>
-              <p className="text-[10px] font-black uppercase text-white/35">conteúdos</p>
-            </div>
-            <div className="border-x border-white/10 px-3 py-4">
-              <p className="font-display text-2xl font-black tabular">{pending}</p>
-              <p className="text-[10px] font-black uppercase text-white/35">pendências</p>
-            </div>
-            <div className="py-4 pl-3">
-              <p className="font-display text-2xl font-black tabular">{days}</p>
-              <p className="text-[10px] font-black uppercase text-white/35">sequência</p>
-            </div>
-          </div>
-        </div>
-
-        {/* O mapa mental vivo ocupa a metade direita. A camada absoluta carrega
-            o tamanho; o mapa mede a caixa e desenha em pixels reais. */}
-        <div className="relative min-h-[28rem] md:min-h-0">
-          <div className="absolute inset-0">
-            <LiveMindMap nodes={nodes} reduced={Boolean(reduced)} onSelect={(id) => go("subject", id)} onEmpty={onCreate} />
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function StudyNowPanel({
-  nextTask,
-  subject,
-  dueCards,
-  dueBySubject,
-  dueToday,
-  days,
-  weekFocus,
-  pendingTasks,
-  setModal,
-  update,
-}: {
-  nextTask?: Task;
-  subject?: Subject;
-  dueCards: number;
-  dueBySubject: Array<{ subject: Subject; due: number }>;
-  dueToday: number;
-  days: number;
-  weekFocus: number;
-  pendingTasks: Task[];
-  setModal: (modal: Modal) => void;
-  update: (next: (draft: AppData) => AppData) => void;
-}) {
-  const review = dueBySubject[0];
-  const hasReviewPriority = !nextTask && Boolean(review);
-  const title = nextTask?.title || (hasReviewPriority ? `Revisar ${review.due} ${review.due === 1 ? "flashcard" : "flashcards"} de ${review.subject.name}` : "Iniciar uma sessão de foco");
-  const reason = nextTask
-    ? nextTask.dueAt < today()
-      ? `Está atrasada desde ${shortDate(nextTask.dueAt)}.`
-      : nextTask.dueAt === today()
-        ? "É a primeira entrega de hoje."
-        : `É sua próxima entrega, em ${shortDate(nextTask.dueAt)}.`
-    : hasReviewPriority
-      ? "A revisão espaçada está pronta para você."
-      : "Sua agenda está livre; use este espaço para avançar uma matéria.";
-  const start = () => {
-    if (nextTask) go("agenda");
-    else if (review) setModal({ type: "flashcards", subjectId: review.subject.id });
-    else go("foco");
-  };
-  const date = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
-
-  return (
-    <Reveal>
-      <section className="card-ambient-surface relative overflow-hidden rounded-[1.35rem] border border-white/[0.09] bg-[#171c1a]">
-        <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-mint" />
-        <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(18rem,.75fr)]">
-          <div className="relative p-5 sm:p-7 lg:p-8">
-            <p className="caderno-note">Agora · {date}</p>
-            <h2 className="mt-2 max-w-2xl font-display text-[1.8rem] font-black leading-[1.02] tracking-[-.045em] sm:text-[2.5rem]">
-              O que merece sua atenção agora
-            </h2>
-
-            <div className="mt-6 rounded-[1.05rem] border border-white/[0.1] bg-[#202723] p-4 sm:p-5">
-              <div className="flex items-start gap-3.5">
-                <span
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-[.8rem] text-black"
-                  style={{ background: subject?.color || review?.subject.color || "rgb(var(--mint))" }}
-                >
-                  {nextTask ? <ListChecks className="h-5 w-5" /> : hasReviewPriority ? <Layers className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-black uppercase tracking-[.16em] text-white/38">
-                    {subject?.name || review?.subject.name || "Sessão livre"}
-                  </p>
-                  <h3 className="mt-1 text-balance text-lg font-black leading-tight text-white sm:text-xl">{title}</h3>
-                  <p className="mt-1.5 text-sm font-bold text-white/45">{reason}</p>
-                </div>
-              </div>
-
-              <div className="mt-5 flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={start}
-                  className="group inline-flex min-h-11 items-center gap-2 rounded-[.8rem] bg-mint px-4 text-[12px] font-black text-black shadow-glowSoft transition hover:-translate-y-0.5"
-                >
-                  {nextTask ? "Abrir agenda" : hasReviewPriority ? "Revisar agora" : "Começar foco"}
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </button>
-                {nextTask ? (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      cheer(event.currentTarget, xpPerAction.taskDone);
-                      update((draft) => ({
-                        ...draft,
-                        tasks: setTaskDone(draft.tasks, nextTask.id, true),
-                      }));
-                    }}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-[.8rem] border border-white/10 px-4 text-[12px] font-black text-white/60 transition hover:border-mint/30 hover:text-white"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Marcar como feita
-                  </button>
-                ) : null}
-                <button type="button" onClick={() => go("mine")} className="inline-flex min-h-11 items-center gap-2 px-2 text-[12px] font-black text-mint transition hover:text-white">
-                  <Bot className="h-4 w-4" /> Perguntar à Mine
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-[.85rem] border border-white/[0.08] bg-white/[0.08] sm:grid-cols-4">
-              {[
-                [dueToday, "para hoje"],
-                [dueCards, "revisões"],
-                [days, days === 1 ? "dia seguido" : "dias seguidos"],
-                [humanMinutes(weekFocus), "foco em 7 dias"],
-              ].map(([value, label]) => (
-                <div key={label} className="bg-[#171c1a] px-3 py-3.5">
-                  <p className="font-display text-xl font-black tabular text-white">{typeof value === "number" ? <CountUp value={value} /> : value}</p>
-                  <p className="mt-0.5 text-[9px] font-black uppercase tracking-[.1em] text-white/35">{label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <aside className="hidden border-t border-white/[0.08] bg-black/10 p-5 sm:block sm:p-7 lg:border-l lg:border-t-0">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="caderno-note text-[1.15rem]">risque o que fez</p>
-                <h3 className="mt-1 font-display text-xl font-black">Para hoje</h3>
-              </div>
-              <button type="button" onClick={() => go("agenda")} className="text-[11px] font-black text-mint hover:text-white">Ver agenda</button>
-            </div>
-            <TodayChecklist tasks={pendingTasks.slice(0, 4)} update={update} />
-            <StreakWeek days={days} />
-          </aside>
-        </div>
-      </section>
-    </Reveal>
-  );
-}
-
-/**
- * Lista do dia em forma de caderno: marcar risca a tarefa com caneta, o XP
- * sai voando e só depois do risco a linha deixa a lista. Sem esse atraso a
- * tarefa sumiria antes de o gesto ter graça.
- */
-function TodayChecklist({ tasks, update }: { tasks: Task[]; update: (next: (draft: AppData) => AppData) => void }) {
-  const [striking, setStriking] = useState<string[]>([]);
-  const reduced = useSoftMotion();
-  const finish = (task: Task, target: HTMLElement) => {
-    if (striking.includes(task.id)) return;
-    cheer(target, xpPerAction.taskDone);
-    setStriking((list) => [...list, task.id]);
-    window.setTimeout(() => {
-      update((draft) => ({ ...draft, tasks: setTaskDone(draft.tasks, task.id, true) }));
-      setStriking((list) => list.filter((id) => id !== task.id));
-    }, reduced ? 0 : 900);
-  };
-  if (!tasks.length) {
-    return (
-      <div className="mt-5 rounded-xl border border-mint/15 bg-mint/[0.05] p-4">
-        <Doodle kind="check" className="h-9 w-9" strokeWidth={3.5} />
-        <p className="mt-2 text-sm font-black text-white/72">Página do dia vazia!</p>
-        <p className="mt-1 text-xs leading-relaxed text-white/38">A Mine pode sugerir o próximo assunto, ou você pode abrir uma sessão de foco.</p>
-      </div>
-    );
-  }
-  return (
-    <ul className="mt-4 grid gap-0.5">
-      <AnimatePresence initial={false}>
-        {tasks.map((task) => {
-          const done = striking.includes(task.id);
-          return (
-            <motion.li
-              key={task.id}
-              layout={!reduced}
-              initial={reduced ? false : { opacity: 0, x: -8 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, x: 24, rotate: 2, transition: { duration: 0.28 } }}
-              className="flex min-h-12 items-center gap-2 border-b border-dashed border-white/10 last:border-b-0"
-            >
-              <button
-                type="button"
-                onClick={(event) => finish(task, event.currentTarget)}
-                aria-label={`Concluir ${task.title}`}
-                aria-pressed={done}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-lg hover:bg-pen/[0.06]"
-              >
-                <InkCheck checked={done} />
-              </button>
-              <button type="button" onClick={() => go("agenda")} className="min-w-0 flex-1 py-1 text-left">
-                <span className="block truncate text-[15px] font-bold">
-                  <span className={`caderno-strike ${done ? "is-struck" : ""}`}>{task.title}</span>
-                </span>
-                <span className={`block text-[11px] font-bold ${task.dueAt < today() ? "text-margin" : "text-white/40"}`}>{dateLabel(task.dueAt)} · +{xpPerAction.taskDone} XP</span>
-              </button>
-            </motion.li>
-          );
-        })}
-      </AnimatePresence>
-    </ul>
-  );
-}
-
-/** Sete quadradinhos da semana: os dias com estudo levam marca-texto. */
-function StreakWeek({ days }: { days: number }) {
-  const reduced = useSoftMotion();
-  const labels = ["D", "S", "T", "Q", "Q", "S", "S"];
-  const cells = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(today() - (6 - index) * 86400000);
-    return { label: labels[date.getDay()], done: 6 - index < days, isToday: index === 6 };
-  });
-  return (
-    <div className="mt-6">
-      <div className="flex items-baseline justify-between">
-        <p className="text-[10px] font-black uppercase tracking-[.16em] text-white/40">Sequência</p>
-        <p className="caderno-hand text-lg">{days ? `${days} ${days === 1 ? "dia" : "dias"} seguidos!` : "comece hoje!"}</p>
-      </div>
-      <div className="mt-2 grid grid-cols-7 gap-1.5">
-        {cells.map((cell, index) => (
-          <motion.span
-            key={index}
-            initial={reduced ? false : { scale: 0.5, opacity: 0, rotate: -12 }}
-            animate={{ scale: 1, opacity: 1, rotate: 0 }}
-            transition={{ delay: reduced ? 0 : 0.4 + index * 0.07, type: "spring", stiffness: 500, damping: 18 }}
-            className={`grid aspect-square place-items-center rounded-lg font-mono text-[11px] ${
-              cell.done ? "bg-mint text-black" : "bg-white/[0.05] text-white/40"
-            } ${cell.isToday ? "ring-2 ring-pen ring-offset-1 ring-offset-transparent" : ""}`}
-            aria-label={cell.done ? "dia com estudo" : "dia sem estudo"}
-          >
-            {cell.label}
-          </motion.span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-type ContinueItem = {
-  id: string;
-  kind: "Sessão" | "Material" | "Conversa";
-  title: string;
-  detail: string;
-  createdAt: number;
-  icon: LucideIcon;
-  accent: string;
-  action: () => void;
-};
-
-function ContinueStudyPanel({
-  data,
-  openMaterial,
-  openMine,
-}: {
-  data: ReturnType<typeof useMemoUserData>;
-  openMaterial: (materialId: string) => void;
-  openMine: (subjectId?: string) => void;
-}) {
-  const latestSession = data.sessions.slice().sort((a, b) => b.createdAt - a.createdAt)[0];
-  const latestMaterial = data.materials.slice().sort((a, b) => b.createdAt - a.createdAt)[0];
-  const latestChat = data.chats.filter((item) => item.role === "user").slice().sort((a, b) => b.createdAt - a.createdAt)[0];
-  const sessionSubject = latestSession ? data.subjects.find((item) => item.id === latestSession.subjectId) : undefined;
-  const materialSubject = latestMaterial ? data.subjects.find((item) => item.id === latestMaterial.subjectId) : undefined;
-  const chatSubject = latestChat?.subjectId ? data.subjects.find((item) => item.id === latestChat.subjectId) : undefined;
-  const items: ContinueItem[] = [
-    latestSession && sessionSubject
-      ? {
-          id: `session-${latestSession.id}`,
-          kind: "Sessão",
-          title: latestSession.title,
-          detail: `${sessionSubject.name} · ${latestSession.kind || "estudo"}`,
-          createdAt: latestSession.createdAt,
-          icon: Timer,
-          accent: sessionSubject.color,
-          action: () => go("subject", sessionSubject.id),
-        }
-      : undefined,
-    latestMaterial && materialSubject
-      ? {
-          id: `material-${latestMaterial.id}`,
-          kind: "Material",
-          title: latestMaterial.title,
-          detail: `${materialSubject.name} · ${latestMaterial.studied ? "já estudado" : "pronto para estudar"}`,
-          createdAt: latestMaterial.createdAt,
-          icon: BookOpen,
-          accent: materialSubject.color,
-          action: () => openMaterial(latestMaterial.id),
-        }
-      : undefined,
-    latestChat
-      ? {
-          id: `chat-${latestChat.id}`,
-          kind: "Conversa",
-          title: latestChat.text.replace(/\s+/g, " ").trim(),
-          detail: chatSubject ? `Mine · ${chatSubject.name}` : "Mine · contexto geral",
-          createdAt: latestChat.createdAt,
-          icon: MessageCircle,
-          accent: chatSubject?.color || "#39F59A",
-          action: () => openMine(chatSubject?.id),
-        }
-      : undefined,
-  ]
-    .filter((item): item is ContinueItem => Boolean(item))
-    .sort((a, b) => b.createdAt - a.createdAt);
-
-  if (!items.length) return null;
-  const primary = items[0];
-  const PrimaryIcon = primary.icon;
-
-  return (
-    <Reveal>
-      <section className="relative overflow-hidden rounded-[1.1rem] border border-white/[0.08] bg-[#151a18]">
-        <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: primary.accent }} />
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(22rem,.72fr)]">
-          <button type="button" onClick={primary.action} className="group flex min-w-0 items-center gap-4 p-5 text-left transition-colors hover:bg-white/[0.025] sm:p-6">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[.9rem] border border-white/10 bg-white/[0.045] text-mint transition-transform duration-control group-hover:scale-105">
-              <PrimaryIcon className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-[.16em] text-mint">
-                Continuar de onde parou
-                <span className="normal-case tracking-normal text-white/30">{activityAge(primary.createdAt)}</span>
-              </span>
-              <span className="mt-1.5 block truncate font-display text-xl font-black tracking-[-.025em] sm:text-2xl">{primary.title}</span>
-              <span className="mt-1 block truncate text-[12px] font-bold text-white/42">{primary.detail}</span>
-            </span>
-            <span className="hidden shrink-0 items-center gap-2 text-xs font-black uppercase tracking-[.1em] text-white/45 transition-colors group-hover:text-mint sm:flex">
-              Retomar <Play className="h-4 w-4 fill-current" />
-            </span>
-          </button>
-
-          {items.length > 1 ? (
-            <div className="grid border-t border-white/[0.07] sm:grid-cols-2 lg:border-l lg:border-t-0">
-              {items.slice(1, 3).map((item, index) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    type="button"
-                    key={item.id}
-                    onClick={item.action}
-                    className={`group flex min-w-0 items-center gap-3 p-4 text-left transition-colors hover:bg-white/[0.03] ${index ? "border-t border-white/[0.07] sm:border-l sm:border-t-0" : ""}`}
-                  >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.05] text-white/55 group-hover:text-mint"><Icon className="h-4 w-4" /></span>
-                    <span className="min-w-0">
-                      <span className="block text-[9px] font-black uppercase tracking-[.14em] text-white/28">{item.kind} · {activityAge(item.createdAt)}</span>
-                      <span className="mt-1 block truncate text-[12px] font-black text-white/65 group-hover:text-white">{item.title}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-      </section>
-    </Reveal>
-  );
-}
-
-function SubjectCard({
-  subject,
-  materials,
-  index,
-  nextTask,
-  dueReviews,
-  overdueTasks,
-}: {
-  subject: Subject;
-  materials: Material[];
-  index: number;
-  nextTask?: Task;
-  dueReviews: number;
-  overdueTasks: number;
-}) {
-  const Icon = iconMap[subject.icon];
-  const studied = materials.filter((item) => item.studied).length;
-  const done = percent(studied, Math.max(materials.length, 1));
-  const reduced = useSoftMotion();
-
-  return (
-    <motion.div
-      initial={reduced ? false : { opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index * 0.04, 0.28), duration: 0.42, ease: ease.out }}
-      className="h-full"
-    >
-      <button
-        onClick={() => go("subject", subject.id)}
-        className="card-motion-surface group relative flex h-full min-h-[11.5rem] w-full flex-col overflow-hidden rounded-[1rem] border border-white/[0.08] bg-[#202723] p-5 text-left transition-control duration-control hover:-translate-y-0.5 hover:border-white/20"
-      >
-          <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: subject.color }} />
-
-          <div className="relative flex items-start justify-between">
-            <span
-              className="grid h-12 w-12 place-items-center rounded-[.8rem] text-black transition-transform duration-control group-hover:scale-105"
-              style={{ backgroundColor: subject.color }}
-            >
-              <Icon className="h-6 w-6" />
-            </span>
-            <span className="flex flex-wrap items-center justify-end gap-2">
-              {overdueTasks ? <span className="rounded-full border border-amberGlow/25 bg-amberGlow/10 px-2 py-1 text-[9px] font-black uppercase tracking-[.1em] text-amberGlow">{overdueTasks} atrasada{overdueTasks > 1 ? "s" : ""}</span> : null}
-              {!overdueTasks && dueReviews ? <span className="rounded-full border border-mint/20 bg-mint/[0.08] px-2 py-1 text-[9px] font-black uppercase tracking-[.1em] text-mint">{dueReviews} revisões</span> : null}
-              {subject.favorite ? (
-                <Star className="h-5 w-5 fill-mint text-mint" />
-              ) : (
-                <Star className="h-5 w-5 text-white/25" />
-              )}
-            </span>
-          </div>
-
-          <div className="relative mt-auto pt-7">
-            <h3 className="line-clamp-2 font-display text-[1.35rem] font-black leading-tight tracking-[-.025em]">{subject.name}</h3>
-            <p className="mt-1 text-[13px] text-white/48">
-              {materials.length} {materials.length === 1 ? "conteúdo" : "conteúdos"} · {done}% estudado
-            </p>
-            {nextTask || dueReviews ? (
-              <p className="mt-2 line-clamp-1 text-[11px] font-bold text-white/38">
-                <span className="text-white/60">Próxima ação:</span> {overdueTasks ? nextTask?.title : dueReviews ? `revisar ${dueReviews} ${dueReviews === 1 ? "cartão" : "cartões"}` : nextTask?.title}
-              </p>
-            ) : null}
-            <AnimatedBar value={done} className="mt-4" height={7} from={subject.color} to="#38BDF8" delay={index * 0.05} />
-            <div className="mt-4 flex items-center justify-between border-t border-white/[0.08] pt-3 text-[12px] font-black uppercase tracking-[.08em] text-white/48 transition-colors duration-control group-hover:text-mint">
-              {overdueTasks || dueReviews ? "Revisar agora" : "Abrir matéria"}
-              <ArrowRight className="h-4 w-4 transition-transform duration-control group-hover:translate-x-1" />
-            </div>
-          </div>
-      </button>
-    </motion.div>
-  );
-}
-
-function MinePromo() {
-  return (
-    <motion.button
-      whileTap={{ scale: 0.99 }}
-      transition={spring.snappy}
-      onClick={() => go("mine")}
-      className="card-motion-surface group relative w-full overflow-hidden rounded-[1.1rem] bg-mint p-6 text-left text-black"
-    >
-        <div className="relative flex items-center gap-4">
-          <span className="relative grid h-14 w-14 shrink-0 place-items-center rounded-[.9rem] border border-black/15 bg-black/5">
-            <Bot className="h-7 w-7" />
-          </span>
-          <div className="min-w-0">
-            <h3 className="font-display text-[1.75rem] font-black leading-none">Mine</h3>
-            <p className="mt-1.5 text-[13px] font-bold leading-snug text-black/62">Tire dúvidas de qualquer assunto, a qualquer hora.</p>
-          </div>
-          <ArrowRight className="ml-auto h-5 w-5 shrink-0 transition-transform duration-control group-hover:translate-x-1" />
-        </div>
-    </motion.button>
-  );
-}
-
 
 const taskKindLabel: Record<TaskKind, string> = { prova: "Prova", trabalho: "Trabalho", licao: "Lição", revisao: "Revisão", leitura: "Leitura" };
 
@@ -5706,228 +5222,6 @@ export function gamificationOf(data: ReturnType<typeof useMemoUserData>) {
   const unlocked = unlockedAchievements(stats);
   const xp = totalXp(stats);
   return { stats, achievements, unlocked, xp, ...levelFromXp(xp) };
-}
-
-function WeeklyStudyReport({ data, dailyGoal }: { data: ReturnType<typeof useMemoUserData>; dailyGoal: number }) {
-  const start = today() - 6 * 86400000;
-  const previousStart = today() - 13 * 86400000;
-  const weekSessions = data.sessions.filter((item) => item.createdAt >= start);
-  const previousSessions = data.sessions.filter((item) => item.createdAt >= previousStart && item.createdAt < start);
-  const weekFocus = focusMinutes(weekSessions);
-  const previousFocus = focusMinutes(previousSessions);
-  const focusDelta = weekFocus - previousFocus;
-  const activeDays = new Set(weekSessions.map((item) => new Date(item.createdAt).toDateString())).size;
-  const completedTasks = data.tasks.filter((item) => item.doneAt && item.doneAt >= start).length;
-  const studiedMaterials = data.materials.filter((item) => item.studiedAt && item.studiedAt >= start).length;
-  const answered = weekSessions.reduce((sum, item) => sum + (item.questionsAnswered || 0), 0);
-  const correct = weekSessions.reduce((sum, item) => sum + (item.correctAnswers || 0), 0);
-  const accuracy = answered ? percent(correct, answered) : undefined;
-  const target = Math.max(1, dailyGoal * 7);
-
-  const subjectActivity = data.subjects
-    .map((subject) => {
-      const sessions = weekSessions.filter((item) => item.subjectId === subject.id).length;
-      const studied = data.materials.filter((item) => item.subjectId === subject.id && item.studiedAt && item.studiedAt >= start).length;
-      const open = data.tasks.filter((item) => item.subjectId === subject.id && !item.done).length;
-      const overdue = data.tasks.filter((item) => item.subjectId === subject.id && !item.done && item.dueAt < today()).length;
-      const reviews = data.flashcards.filter((item) => item.subjectId === subject.id && item.dueAt <= Date.now()).length;
-      return { subject, score: sessions * 2 + studied, sessions, studied, open, overdue, reviews, attention: overdue * 20 + reviews * 3 + open };
-    });
-  const strongest = subjectActivity.slice().sort((a, b) => b.score - a.score)[0];
-  const attention = subjectActivity.filter((item) => item.attention > 0).sort((a, b) => b.attention - a.attention)[0];
-  const rangeLabel = `${shortDate(start)} — ${shortDate(today())}`;
-
-  return (
-    <Reveal delay={0.04}>
-      <section className="overflow-hidden rounded-[1.2rem] border border-white/[0.08] bg-[rgb(var(--sheet))]">
-        <header className="flex flex-col gap-3 border-b border-white/[0.08] px-5 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-6 sm:py-5">
-          <div>
-            <p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[.18em] text-mint"><TrendingUp className="h-3.5 w-3.5" /> Relatório da semana</p>
-            <h2 className="mt-1.5 font-display text-2xl font-black tracking-[-.035em]">Seu estudo virou decisões para a próxima semana.</h2>
-          </div>
-          <span className="shrink-0 text-[11px] font-bold tabular text-white/34">{rangeLabel}</span>
-        </header>
-
-        <div className="grid lg:grid-cols-[1.1fr_.9fr]">
-          <div className="border-b border-white/[0.07] p-5 sm:p-6 lg:border-b-0 lg:border-r">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[.15em] text-white/34">Tempo de foco</p>
-                <p className="mt-2 font-display text-4xl font-black tabular tracking-[-.05em]">{humanMinutes(weekFocus)}</p>
-                <p className={`mt-1 text-xs font-black ${focusDelta > 0 ? "text-mint" : focusDelta < 0 ? "text-amberGlow" : "text-white/38"}`}>
-                  {focusDelta > 0 ? `+${humanMinutes(focusDelta)} vs. semana anterior` : focusDelta < 0 ? `${humanMinutes(Math.abs(focusDelta))} a menos que a anterior` : "Mesmo ritmo da semana anterior"}
-                </p>
-              </div>
-              <ProgressRing value={percent(weekFocus, target)} size={104} stroke={8} label={<span className="text-lg font-black tabular">{percent(weekFocus, target)}%</span>} sublabel="da meta" />
-            </div>
-
-            <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.07] sm:grid-cols-4">
-              {[
-                [activeDays, "dias ativos"],
-                [completedTasks, "tarefas feitas"],
-                [studiedMaterials, "conteúdos"],
-                [accuracy === undefined ? "—" : `${accuracy}%`, "acerto"],
-              ].map(([value, label]) => (
-                <div key={String(label)} className="bg-[rgb(var(--panel))] p-3.5">
-                  <p className="font-display text-xl font-black tabular">{value}</p>
-                  <p className="mt-1 text-[9px] font-black uppercase tracking-[.11em] text-white/30">{label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid content-start gap-2 p-5 sm:p-6">
-            <p className="mb-1 text-[10px] font-black uppercase tracking-[.16em] text-white/34">Leitura da Mine</p>
-            {strongest && strongest.score > 0 ? (
-              <button type="button" onClick={() => go("subject", strongest.subject.id)} className="group flex items-start gap-3 rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5 text-left transition hover:border-mint/25 hover:bg-mint/[0.055]">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint/10 text-mint"><TrendingUp className="h-4 w-4" /></span>
-                <span className="min-w-0 flex-1"><span className="block text-[10px] font-black uppercase tracking-[.12em] text-mint">Mais avançou</span><span className="mt-1 block text-sm font-black text-white/75">{strongest.subject.name}</span><span className="mt-0.5 block text-[11px] text-white/35">{strongest.sessions} sessões · {strongest.studied} conteúdos estudados</span></span>
-                <ArrowRight className="mt-2 h-4 w-4 text-white/20 group-hover:text-mint" />
-              </button>
-            ) : (
-              <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5 text-xs leading-relaxed text-white/38">Faça uma sessão ou marque um conteúdo para o relatório identificar seu avanço.</div>
-            )}
-
-            {attention ? (
-              <button type="button" onClick={() => go("subject", attention.subject.id)} className="group flex items-start gap-3 rounded-xl border border-amberGlow/15 bg-amberGlow/[0.035] p-3.5 text-left transition hover:border-amberGlow/30 hover:bg-amberGlow/[0.065]">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amberGlow/10 text-amberGlow"><Target className="h-4 w-4" /></span>
-                <span className="min-w-0 flex-1"><span className="block text-[10px] font-black uppercase tracking-[.12em] text-amberGlow">Pede atenção</span><span className="mt-1 block text-sm font-black text-white/75">{attention.subject.name}</span><span className="mt-0.5 block text-[11px] text-white/35">{[
-                  attention.overdue ? `${attention.overdue} ${attention.overdue === 1 ? "tarefa atrasada" : "tarefas atrasadas"}` : "",
-                  attention.reviews ? `${attention.reviews} ${attention.reviews === 1 ? "revisão" : "revisões"}` : "",
-                  attention.open ? `${attention.open} ${attention.open === 1 ? "tarefa aberta" : "tarefas abertas"}` : "",
-                ].filter(Boolean).join(" · ")}</span></span>
-                <ArrowRight className="mt-2 h-4 w-4 text-white/20 group-hover:text-amberGlow" />
-              </button>
-            ) : null}
-
-            <button type="button" onClick={() => go("foco")} className="mt-1 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-mint px-4 text-sm font-black text-black shadow-glowSoft transition hover:-translate-y-0.5 hover:shadow-glow"><Timer className="h-4 w-4" /> Começar próxima sessão</button>
-          </div>
-        </div>
-      </section>
-    </Reveal>
-  );
-}
-
-function ProgressView({ data, user }: { data: ReturnType<typeof useMemoUserData>; user: User }) {
-  const gam = gamificationOf(data);
-  const reducedProgress = useSoftMotion();
-  const missing = gam.levelNeed - gam.levelXp;
-  return (
-    <>
-      <PageHeader
-        eyebrow="Progresso e conquistas"
-        title={`Nível ${gam.level}`}
-        subtitle={`${gam.title} · faltam ${missing} XP para o próximo nível.`}
-        action={<PrimaryButton icon={Share2} onClick={() => window.dispatchEvent(new Event("minerva:conquista"))}>Minha carteirinha</PrimaryButton>}
-      />
-      <div className="grid gap-5">
-        <Reveal>
-          <HeroCard>
-            <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-              <div className="min-w-0">
-                <Pill icon={Award}>{gam.title}</Pill>
-                {/* o nível é identidade, não magnitude — contar até ele confunde */}
-                <h2 className="mt-5 font-display text-[3.25rem] font-black leading-none tabular md:text-6xl">Nível {gam.level}</h2>
-                <p className="mt-3 text-white/55">
-                  <span className="tabular font-black text-white/80">{gam.xp}</span> XP no total · faltam{" "}
-                  <span className="tabular font-black text-mint">{missing}</span> XP para o nível {gam.level + 1}
-                </p>
-                <AnimatedBar value={percent(gam.levelXp, gam.levelNeed)} className="mt-4 max-w-md" height={12} />
-              </div>
-              <div className="shrink-0 self-center lg:self-auto">
-                <LevelStamp level={gam.level} title={gam.title} reduced={reducedProgress} />
-                <p className="caderno-hand mt-1 text-center text-lg">
-                  <CountUp value={gam.levelXp} />/{gam.levelNeed} XP no nível
-                </p>
-              </div>
-            </div>
-          </HeroCard>
-        </Reveal>
-
-        <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" gap={0.07}>
-          <StaggerItem>
-            <Metric icon={Zap} value={gam.xp} label="XP total" accent="#34D399" />
-          </StaggerItem>
-          <StaggerItem>
-            <Metric icon={Award} value={`${gam.unlocked.length}/${gam.achievements.length}`} label="conquistas" accent="#FBBF24" />
-          </StaggerItem>
-          <StaggerItem>
-            <Metric icon={Flame} value={gam.stats.streakDays} label="dias seguidos" accent="#FB7185" />
-          </StaggerItem>
-          <StaggerItem>
-            <Metric icon={Timer} value={gam.stats.focus} label="sessões de foco" accent="#38BDF8" />
-          </StaggerItem>
-        </Stagger>
-
-        <WeeklyStudyReport data={data} dailyGoal={user.settings.dailyGoal} />
-
-        <div className="grid gap-5 xl:grid-cols-2">
-          <Reveal delay={0.06}>
-            <GlassCard className="h-full">
-              <SectionTitle icon={Activity} title="Atividade semanal" hint={`meta diária: ${user.settings.dailyGoal} min`} />
-              <InkBarChart bars={weeklyBars(data.sessions)} reduced={reducedProgress} />
-            </GlassCard>
-          </Reveal>
-
-          <Reveal delay={0.1}>
-            <GlassCard className="h-full">
-              <SectionTitle icon={Star} title="Recompensas por nível" />
-              <Stagger className="mt-4 grid gap-2.5" gap={0.045}>
-                {levelTitles.map((item) => {
-                  const done = gam.level >= item.level;
-                  return (
-                    <StaggerItem key={item.level}>
-                      <div
-                        className={`flex items-center gap-3 rounded-2xl border p-3.5 transition-colors ${
-                          done ? "border-mint/25 bg-mint/[0.07]" : "border-white/10 bg-white/[0.03]"
-                        }`}
-                      >
-                        <span
-                          className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl font-display text-lg font-black tabular ${
-                            done ? "bg-mint text-black shadow-glowSoft" : "bg-white/10 text-white/40"
-                          }`}
-                        >
-                          {item.level}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className={`truncate font-black leading-tight ${done ? "" : "text-white/55"}`}>{item.title}</p>
-                          <p className="text-[11px] font-bold text-white/38">{done ? "Título desbloqueado" : `Alcance o nível ${item.level}`}</p>
-                        </div>
-                        {done ? <InkCheck checked /> : <Lock className="h-5 w-5 shrink-0 text-white/25" />}
-                      </div>
-                    </StaggerItem>
-                  );
-                })}
-              </Stagger>
-            </GlassCard>
-          </Reveal>
-        </div>
-
-        <Reveal delay={0.06}>
-          <GlassCard>
-            <SectionTitle icon={Trophy} title={`Conquistas (${gam.unlocked.length}/${gam.achievements.length})`} hint="cada uma dá XP extra" />
-            <StickerBook items={gam.achievements} reduced={reducedProgress} />
-          </GlassCard>
-        </Reveal>
-
-        <Reveal delay={0.06}>
-          <GlassCard>
-            <SectionTitle icon={Zap} title="Como ganhar XP" />
-            <Stagger className="mt-4 grid gap-2 md:grid-cols-2" gap={0.035}>
-              {xpActions.map(([label, value]) => (
-                <StaggerItem key={label}>
-                  <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 transition-colors hover:border-mint/25 hover:bg-mint/[0.05]">
-                    <p className="min-w-0 truncate font-bold text-white/70">{label}</p>
-                    <span className="shrink-0 rounded-full bg-mint/12 px-2.5 py-1 text-[11px] font-black text-mint">+{value} XP</span>
-                  </div>
-                </StaggerItem>
-              ))}
-            </Stagger>
-          </GlassCard>
-        </Reveal>
-      </div>
-    </>
-  );
 }
 
 // Cores de caneta e marca-texto: legíveis no papel claro e no caderno escuro.
@@ -9036,7 +8330,7 @@ function MineCamadas({ message, attachment }: { message: ChatMessage; attachment
  * e maiúscula). A chave muda com a busca para o traço se redesenhar a cada
  * letra digitada, como quem passa o marca-texto de novo.
  */
-function InkMark({ text, query }: { text: string; query: string }) {
+export function InkMark({ text, query }: { text: string; query: string }) {
   const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const needle = fold(query.trim());
   if (!needle) return <>{text}</>;
@@ -9051,1593 +8345,6 @@ function InkMark({ text, query }: { text: string; query: string }) {
   );
 }
 
-function SearchView({
-  data,
-  user,
-  query,
-  setQuery,
-  update,
-  notify,
-}: {
-  data: ReturnType<typeof useMemoUserData>;
-  user: User;
-  query: string;
-  setQuery: (value: string) => void;
-  update: (next: (draft: AppData) => AppData) => void;
-  notify: (message: string) => void;
-}) {
-  const [libraryResults, setLibraryResults] = useState<LibraryResult[]>([]);
-  const [researchResults, setResearchResults] = useState<ResearchResult[]>([]);
-  const [externalLoading, setExternalLoading] = useState(false);
-  const [externalSearched, setExternalSearched] = useState(false);
-  const [externalError, setExternalError] = useState("");
-  const [targetSubjectId, setTargetSubjectId] = useState(data.subjects[0]?.id || "");
-  const externalRequestRef = useRef(0);
-  const needle = normalizeText(query);
-  const subjectName = (id: string) => data.subjects.find((subject) => subject.id === id)?.name || "Sem matéria";
-  const subjects = needle ? data.subjects.filter((item) => normalizeText(item.name).includes(needle)) : data.subjects;
-  const materials = needle
-    ? data.materials.filter((item) => normalizeText(`${item.title} ${item.detail} ${item.content || ""}`).includes(needle))
-    : data.materials;
-  const tasks = needle ? data.tasks.filter((item) => normalizeText(`${item.title} ${item.note}`).includes(needle)) : [];
-  const total = subjects.length + materials.length + tasks.length;
-
-  useEffect(() => {
-    if (data.subjects.some((subject) => subject.id === targetSubjectId)) return;
-    setTargetSubjectId(data.subjects[0]?.id || "");
-  }, [data.subjects, targetSubjectId]);
-
-  useEffect(() => {
-    externalRequestRef.current += 1;
-    setExternalLoading(false);
-    setExternalSearched(false);
-    setExternalError("");
-    setLibraryResults([]);
-    setResearchResults([]);
-  }, [query]);
-
-  const searchExternalSources = async () => {
-    const term = query.trim();
-    if (term.length < 2) {
-      notify("Digite pelo menos 2 caracteres para buscar fontes.");
-      return;
-    }
-    const requestId = ++externalRequestRef.current;
-    setExternalLoading(true);
-    setExternalSearched(false);
-    setExternalError("");
-    const [library, research] = await Promise.allSettled([
-      apiJson<{ results: LibraryResult[] }>(`/api/library?q=${encodeURIComponent(term)}&limit=6`),
-      apiJson<{ results: ResearchResult[] }>(`/api/research?q=${encodeURIComponent(term)}&limit=6`),
-    ]);
-    if (requestId !== externalRequestRef.current) return;
-    setLibraryResults(library.status === "fulfilled" ? library.value.results : []);
-    setResearchResults(research.status === "fulfilled" ? research.value.results : []);
-    const failures = [library, research].filter((result) => result.status === "rejected");
-    if (failures.length === 2) {
-      const reason = library.status === "rejected" && library.reason instanceof Error ? library.reason.message : "As fontes estão indisponíveis agora.";
-      setExternalError(reason);
-    } else if (failures.length === 1) {
-      setExternalError("Uma das fontes não respondeu, mas os resultados disponíveis foram mantidos.");
-    }
-    setExternalSearched(true);
-    setExternalLoading(false);
-  };
-
-  const saveSource = (source: LibraryResult | ResearchResult) => {
-    if (!targetSubjectId) {
-      notify("Crie uma matéria antes de salvar uma fonte.");
-      return;
-    }
-    if (data.materials.some((material) => material.type === "link" && material.content?.includes(source.sourceUrl))) {
-      notify("Esta fonte já está salva nos seus conteúdos.");
-      return;
-    }
-    const isBook = source.source === "Open Library";
-    const details = isBook
-      ? ["Livro", source.authors.join(", "), source.year].filter(Boolean).join(" · ")
-      : ["Publicação", source.authors.join(", "), source.year].filter(Boolean).join(" · ");
-    const metadata = isBook
-      ? [
-          `Fonte: ${source.source}`,
-          `Título: ${source.title}`,
-          source.authors.length ? `Autores: ${source.authors.join(", ")}` : "",
-          source.year ? `Ano: ${source.year}` : "",
-          source.isbn ? `ISBN: ${source.isbn}` : "",
-          `Link: ${source.sourceUrl}`,
-        ]
-      : [
-          `Fonte: ${source.source}`,
-          `Título: ${source.title}`,
-          source.authors.length ? `Autores: ${source.authors.join(", ")}` : "",
-          source.container ? `Publicado em: ${source.container}` : "",
-          source.year ? `Ano: ${source.year}` : "",
-          source.doi ? `DOI: ${source.doi}` : "",
-          `Link: ${source.sourceUrl}`,
-        ];
-    const material: Material = {
-      id: uid("material"),
-      userId: user.id,
-      subjectId: targetSubjectId,
-      title: source.title.slice(0, 120),
-      type: "link",
-      detail: details.slice(0, 240),
-      content: metadata.filter(Boolean).join("\n").slice(0, 2_000),
-      folder: isBook ? "Biblioteca" : "Pesquisa",
-      studied: false,
-      favorite: false,
-      createdAt: Date.now(),
-    };
-    update((draft) => ({ ...draft, materials: [...draft.materials, material] }));
-    notify(`${isBook ? "Livro" : "Publicação"} salvo em ${subjectName(targetSubjectId)}.`);
-  };
-
-  return (
-    <>
-      <PageHeader eyebrow="Busca global" title="Buscar tudo" subtitle="Encontre o que você salvou e descubra livros e pesquisas em fontes públicas confiáveis." />
-      <Reveal>
-        <GlassCard>
-          <div className="group relative">
-            <Search className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-white/35 transition-colors group-focus-within:text-mint" />
-            <input
-              value={query}
-              autoFocus
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar matéria, conteúdo, anotação ou tarefa..."
-              aria-label="Buscar em tudo"
-              className="h-16 w-full rounded-2xl border border-white/12 bg-black/30 pl-14 pr-14 text-lg outline-none transition-control duration-control placeholder:text-white/40 focus:border-mint/60 focus:bg-black/45 focus:shadow-glowSoft"
-            />
-            <AnimatePresence>
-              {query ? (
-                <motion.button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="Limpar busca"
-                  initial={{ opacity: 0, scale: 0.7 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.7 }}
-                  transition={spring.snappy}
-                  className="absolute right-4 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-xl text-white/45 transition-colors hover:bg-white/10 hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </motion.button>
-              ) : null}
-            </AnimatePresence>
-          </div>
-          <AnimatePresence>
-            {needle ? (
-              <motion.p
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="mt-3 overflow-hidden text-[13px] font-bold text-white/48"
-              >
-                <span className="tabular text-mint">{total}</span> {total === 1 ? "resultado" : "resultados"} — a busca procura também dentro do texto dos
-                conteúdos.
-              </motion.p>
-            ) : null}
-          </AnimatePresence>
-          <div className="mt-4 flex flex-col gap-3 border-t border-white/[0.08] pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-black text-white/78">Estante de fontes</p>
-              <p className="mt-0.5 text-xs text-white/42">Open Library + Crossref · a busca externa só acontece ao clicar</p>
-            </div>
-            <PrimaryButton icon={externalLoading ? Loader2 : Globe} onClick={searchExternalSources} disabled={externalLoading || query.trim().length < 2}>
-              {externalLoading ? "Consultando..." : "Buscar fontes"}
-            </PrimaryButton>
-          </div>
-        </GlassCard>
-      </Reveal>
-
-      {needle && !total ? (
-        <div className="mt-5">
-          <EmptyState icon={Search} title="Nada encontrado" text={`Nenhum resultado para "${query}". Tente outra palavra ou verifique a grafia.`} />
-        </div>
-      ) : null}
-
-      <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <Reveal delay={0.05}>
-          <GlassCard className="h-full">
-            <SectionTitle icon={BookOpen} title={`Matérias (${subjects.length})`} />
-            <Stagger className="mt-4 space-y-2.5" gap={0.04}>
-              {subjects.map((subject) => (
-                <StaggerItem key={subject.id}>
-                  <motion.button
-                    onClick={() => go("subject", subject.id)}
-                    whileHover={{ x: 4 }}
-                    transition={spring.snappy}
-                    className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 text-left transition-colors hover:border-mint/35 hover:bg-white/[0.07]"
-                  >
-                    <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: subject.color }} />
-                    <span className="min-w-0 flex-1 truncate font-black"><InkMark text={subject.name} query={query} /></span>
-                    <ArrowRight className="h-4 w-4 shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-mint" />
-                  </motion.button>
-                </StaggerItem>
-              ))}
-            </Stagger>
-            {!subjects.length ? <p className="mt-4 text-sm text-white/45">Nenhuma matéria encontrada.</p> : null}
-          </GlassCard>
-        </Reveal>
-
-        <div className="grid content-start gap-5">
-          <Reveal delay={0.09} direction="left">
-            <GlassCard>
-              <SectionTitle icon={FileText} title={`Conteúdos (${materials.length})`} />
-              <Stagger className="mt-4 space-y-2.5" gap={0.035}>
-                {materials.map((material) => (
-                  <StaggerItem key={material.id}>
-                    <motion.button
-                      onClick={() => go("subject", material.subjectId)}
-                      whileHover={{ x: 4 }}
-                      transition={spring.snappy}
-                      className="w-full rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 text-left transition-colors hover:border-mint/35 hover:bg-white/[0.07]"
-                    >
-                      <p className="truncate font-black leading-tight"><InkMark text={material.title} query={query} /></p>
-                      <p className="mt-0.5 truncate text-[13px] text-white/45">
-                        {subjectName(material.subjectId)}
-                        {material.detail ? ` · ${material.detail}` : ""}
-                      </p>
-                    </motion.button>
-                  </StaggerItem>
-                ))}
-              </Stagger>
-              {!materials.length ? <p className="mt-4 text-sm text-white/45">Nenhum conteúdo encontrado.</p> : null}
-            </GlassCard>
-          </Reveal>
-
-          {needle && tasks.length ? (
-            <Reveal delay={0.13} direction="left">
-              <GlassCard>
-                <SectionTitle icon={CalendarCheck} title={`Tarefas (${tasks.length})`} />
-                <Stagger className="mt-4 space-y-2.5" gap={0.035}>
-                  {tasks.map((task) => (
-                    <StaggerItem key={task.id}>
-                      <motion.button
-                        onClick={() => go("agenda")}
-                        whileHover={{ x: 4 }}
-                        transition={spring.snappy}
-                        className="w-full rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 text-left transition-colors hover:border-mint/35 hover:bg-white/[0.07]"
-                      >
-                        <p className={`truncate font-black leading-tight ${task.done ? "text-white/38 line-through" : ""}`}><InkMark text={task.title} query={query} /></p>
-                        <p className="mt-0.5 truncate text-[13px] text-white/45">
-                          {subjectName(task.subjectId)} · {dateLabel(task.dueAt)}
-                        </p>
-                      </motion.button>
-                    </StaggerItem>
-                  ))}
-                </Stagger>
-              </GlassCard>
-            </Reveal>
-          ) : null}
-        </div>
-      </div>
-
-      <AnimatePresence>
-        {(externalLoading || externalSearched) ? (
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            transition={{ duration: 0.4, ease: ease.out }}
-            className="mt-5"
-          >
-            <GlassCard>
-              <SectionTitle
-                icon={Landmark}
-                title="Fontes para estudar"
-                hint="resultados públicos; confira a obra original antes de citar"
-                action={
-                  data.subjects.length ? (
-                    <label className="flex items-center gap-2 text-xs font-bold text-white/45">
-                      Salvar em
-                      <select
-                        value={targetSubjectId}
-                        onChange={(event) => setTargetSubjectId(event.target.value)}
-                        className="h-10 max-w-[13rem] rounded-xl border border-white/12 bg-black/35 px-3 text-sm font-black text-white outline-none transition focus:border-mint/60"
-                      >
-                        {data.subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-                      </select>
-                    </label>
-                  ) : <span className="text-xs font-bold text-amberGlow">Crie uma matéria para salvar fontes</span>
-                }
-              />
-
-              {externalLoading ? (
-                <div className="grid min-h-40 place-items-center text-center">
-                  <div>
-                    <Loader2 className="mx-auto h-7 w-7 animate-spin text-mint" />
-                    <p className="mt-3 text-sm font-bold text-white/50">Procurando livros e publicações...</p>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {externalError ? <p className="mt-4 rounded-xl border border-amberGlow/20 bg-amberGlow/[0.07] px-4 py-3 text-sm text-amberGlow/90">{externalError}</p> : null}
-                  <div className="mt-5 grid gap-5 xl:grid-cols-2">
-                    <section>
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <h3 className="flex items-center gap-2 font-display text-lg font-black"><BookOpen className="h-4 w-4 text-mint" /> Biblioteca</h3>
-                        <span className="text-xs font-bold text-white/35">Open Library · {libraryResults.length}</span>
-                      </div>
-                      <Stagger className="space-y-2.5" gap={0.035}>
-                        {libraryResults.map((book) => (
-                          <StaggerItem key={book.id}>
-                            <article className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.035] p-3.5 transition-colors hover:border-mint/25 hover:bg-white/[0.055]">
-                              {book.coverUrl ? (
-                                <img src={book.coverUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-20 w-14 shrink-0 rounded-lg bg-white/5 object-cover" />
-                              ) : (
-                                <span className="grid h-20 w-14 shrink-0 place-items-center rounded-lg bg-mint/10 text-mint"><BookOpen className="h-5 w-5" /></span>
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <h4 className="line-clamp-2 font-black leading-snug">{book.title}</h4>
-                                <p className="mt-1 line-clamp-1 text-xs text-white/45">{book.authors.join(", ") || "Autoria não informada"}{book.year ? ` · ${book.year}` : ""}</p>
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                  <button type="button" onClick={() => saveSource(book)} disabled={!targetSubjectId} className="rounded-lg bg-mint px-2.5 py-1.5 text-xs font-black text-black transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40">Salvar</button>
-                                  <a href={book.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-xs font-black text-white/65 transition hover:text-white"><LinkIcon className="h-3 w-3" /> Abrir fonte</a>
-                                </div>
-                              </div>
-                            </article>
-                          </StaggerItem>
-                        ))}
-                      </Stagger>
-                      {!libraryResults.length ? <p className="rounded-2xl border border-dashed border-white/10 p-5 text-center text-sm text-white/38">Nenhum livro encontrado para esta busca.</p> : null}
-                    </section>
-
-                    <section>
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <h3 className="flex items-center gap-2 font-display text-lg font-black"><FileText className="h-4 w-4 text-cyanGlow" /> Pesquisa acadêmica</h3>
-                        <span className="text-xs font-bold text-white/35">Crossref · {researchResults.length}</span>
-                      </div>
-                      <Stagger className="space-y-2.5" gap={0.035}>
-                        {researchResults.map((work) => (
-                          <StaggerItem key={work.id}>
-                            <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-3.5 transition-colors hover:border-cyanGlow/25 hover:bg-white/[0.055]">
-                              <h4 className="line-clamp-2 font-black leading-snug">{work.title}</h4>
-                              <p className="mt-1 line-clamp-1 text-xs text-white/45">{work.authors.join(", ") || "Autoria não informada"}{work.year ? ` · ${work.year}` : ""}</p>
-                              {work.container ? <p className="mt-1 line-clamp-1 text-xs font-bold text-cyanGlow/70">{work.container}</p> : null}
-                              <div className="mt-3 flex flex-wrap gap-2">
-                                <button type="button" onClick={() => saveSource(work)} disabled={!targetSubjectId} className="rounded-lg bg-mint px-2.5 py-1.5 text-xs font-black text-black transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40">Salvar</button>
-                                <a href={work.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-xs font-black text-white/65 transition hover:text-white"><LinkIcon className="h-3 w-3" /> {work.doi ? "Abrir DOI" : "Ver no Crossref"}</a>
-                              </div>
-                            </article>
-                          </StaggerItem>
-                        ))}
-                      </Stagger>
-                      {!researchResults.length ? <p className="rounded-2xl border border-dashed border-white/10 p-5 text-center text-sm text-white/38">Nenhuma publicação encontrada para esta busca.</p> : null}
-                    </section>
-                  </div>
-                </>
-              )}
-            </GlassCard>
-          </motion.section>
-        ) : null}
-      </AnimatePresence>
-    </>
-  );
-}
-
-type PlanPace = "leve" | "normal" | "intenso";
-
-const planPaceSteps: Record<PlanPace, string[]> = {
-  leve: ["Revisar teoria", "Resolver exercícios"],
-  normal: ["Revisar teoria", "Resolver exercícios", "Fazer resumo"],
-  intenso: ["Revisar teoria", "Resolver exercícios", "Fazer resumo", "Revisão final"],
-};
-
-/**
- * Quantas tarefas o plano tem, pelo ritmo. Antes o ritmo virava só uma frase
- * no pedido e a Mine fazia sempre uma tarefa por dia: Normal e Intenso davam o
- * mesmo plano (relatório de QA de 16/11). Agora o total é um número, pedido à
- * Mine e conferido na volta.
- */
-const planPaceRate: Record<PlanPace, number> = { leve: 0.5, normal: 1, intenso: 2 };
-const planPaceDaily: Record<PlanPace, string> = {
-  leve: "uma tarefa a cada 2 dias",
-  normal: "cerca de 1 tarefa por dia",
-  intenso: "cerca de 2 tarefas por dia",
-};
-function planTarget(pace: PlanPace, days: number, subjects: number) {
-  const scale = Math.max(1, subjects / 2);
-  const raw = Math.round(days * planPaceRate[pace] * scale);
-  const minimum = Math.max(1, subjects) * (pace === "leve" ? 1 : pace === "normal" ? 2 : 3);
-  return Math.min(Math.max(raw, minimum), Math.min(80, days * 4));
-}
-function planPaceHint(pace: PlanPace, days: number, subjects: number) {
-  const total = planTarget(pace, days, Math.max(subjects, 1));
-  return `${total} ${total === 1 ? "tarefa" : "tarefas"} · ${planPaceDaily[pace]}`;
-}
-
-function parsePlanText(text: string, subjects: Subject[], maxDays: number): Array<{ subjectId: string; title: string; note: string; day: number }> {
-  type PlanRow = { subjectId: string; title: string; note: string; day: number };
-  const rows: PlanRow[] = [];
-  let previous: PlanRow | null = null;
-  // quando o modelo escreve "### DIA 2" como cabeçalho, as linhas seguintes
-  // vêm sem o prefixo e herdam esse dia
-  let headingDay = 0;
-
-  const findSubject = (value: string) => {
-    const name = normalizeText(value);
-    return (
-      subjects.find((item) => normalizeText(item.name) === name) ||
-      subjects.find((item) => normalizeText(item.name).includes(name) || name.includes(normalizeText(item.name)))
-    );
-  };
-
-  const build = (day: number, rawSubject: string, rawTitle: string, rawNote: string): PlanRow | null => {
-    const subject = findSubject(rawSubject);
-    const title = rawTitle.trim().slice(0, 120);
-    if (!subject || !title) return null;
-    const row: PlanRow = {
-      subjectId: subject.id,
-      title,
-      note: rawNote.trim().slice(0, 160),
-      day: Math.min(Math.max(day || 1, 1), maxDays),
-    };
-    rows.push(row);
-    return row;
-  };
-
-  for (const raw of text.split(/\r?\n/)) {
-    // o negrito precisa cair antes do marcador de lista, senão "**DIA" vira "*DIA"
-    const line = raw.trim().replace(/\*\*/g, "").replace(/^[-*•]\s*/, "").replace(/^#+\s*/, "").trim();
-
-    const full = line.match(/^DIA\s*(\d+)\s*\|([^|]+)\|([^|]+)(?:\|(.+))?$/i);
-    if (full) {
-      previous = build(Number(full[1]), full[2], full[3], full[4] || "");
-      continue;
-    }
-
-    const heading = line.match(/^DIA\s*(\d+)\s*[:\-–]?\s*$/i);
-    if (heading) {
-      headingDay = Number(heading[1]);
-      previous = null;
-      continue;
-    }
-
-    const bare = headingDay ? line.match(/^([^|]+)\|([^|]+)(?:\|(.+))?$/) : null;
-    if (bare) {
-      previous = build(headingDay, bare[1], bare[2], bare[3] || "");
-      continue;
-    }
-
-    // vários modelos quebram o último campo para a linha de baixo em vez de
-    // usar o pipe — aproveita essa linha como detalhe em vez de perdê-la
-    if (previous && !previous.note && line.length > 8 && !/^[-–—]{3,}$/.test(line)) {
-      previous.note = line.slice(0, 160);
-    }
-    previous = null;
-  }
-  return rows.slice(0, 80);
-}
-
-function PlanGenerationAnimation({ subjects, days, pace }: { subjects: Subject[]; days: number; pace: PlanPace }) {
-  const previewSubjects = subjects.slice(0, 4);
-  const paceLabel = pace === "leve" ? "ritmo leve" : pace === "intenso" ? "ritmo intenso" : "ritmo equilibrado";
-
-  return (
-    <motion.div
-      key="mine-plan-builder"
-      role="status"
-      aria-live="polite"
-      initial={{ opacity: 0, y: 12, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -8, scale: 0.99 }}
-      transition={{ duration: 0.38, ease: ease.out }}
-      className="mine-plan-builder mt-5 overflow-hidden rounded-[1.05rem] border border-mint/20 bg-mint/[0.045] p-5 sm:p-6"
-    >
-      <div className="relative z-10 flex flex-col items-center text-center">
-        <div className="mine-plan-core" aria-hidden>
-          <span className="mine-plan-orbit mine-plan-orbit-one" />
-          <span className="mine-plan-orbit mine-plan-orbit-two" />
-          <Brain className="relative z-10 h-6 w-6 text-mint" />
-        </div>
-        <p className="mt-4 font-display text-xl font-black tracking-[-.025em] text-white">A Mine está desenhando seu caminho</p>
-        <p className="mt-1 max-w-md text-[13px] font-bold leading-5 text-white/48">
-          Conectando {subjects.length} {subjects.length === 1 ? "matéria" : "matérias"} em {days} dias, com {paceLabel}.
-        </p>
-      </div>
-
-      <div className="relative z-10 mt-6 grid gap-4 sm:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)] sm:items-center">
-        <div className="flex flex-wrap justify-center gap-2 sm:flex-col sm:items-stretch">
-          {previewSubjects.map((subject, index) => (
-            <div
-              key={subject.id}
-              className="mine-plan-subject inline-flex min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-left"
-              style={{ "--plan-delay": `${index * 180}ms` } as React.CSSProperties}
-            >
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: subject.color }} />
-              <span className="truncate text-xs font-black text-white/70">{subject.name}</span>
-            </div>
-          ))}
-          {subjects.length > previewSubjects.length ? (
-            <span className="self-center text-[11px] font-black uppercase tracking-[.12em] text-white/32 sm:self-start">
-              +{subjects.length - previewSubjects.length} matérias
-            </span>
-          ) : null}
-        </div>
-
-        <div className="mine-plan-timeline rounded-2xl border border-white/[0.08] bg-black/20 p-4" aria-hidden>
-          {[0, 1, 2].map((index) => (
-            <div key={index} className="mine-plan-row" style={{ "--plan-delay": `${index * 320}ms` } as React.CSSProperties}>
-              <span className="mine-plan-day">{index + 1}</span>
-              <span className="mine-plan-bar mine-plan-bar-main" />
-              <span className="mine-plan-bar mine-plan-bar-short" />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="relative z-10 mt-5 grid grid-cols-3 gap-2 border-t border-white/[0.08] pt-4">
-        {["Analisando", "Distribuindo", "Ajustando"].map((label, index) => (
-          <div key={label} className="mine-plan-step" style={{ "--plan-delay": `${index * 700}ms` } as React.CSSProperties}>
-            <span className="mine-plan-step-dot" />
-            <span className="truncate text-[10px] font-black uppercase tracking-[.1em] text-white/38 sm:text-[11px]">{label}</span>
-          </div>
-        ))}
-      </div>
-    </motion.div>
-  );
-}
-
-function PlanView({ data, update, user, notify }: { data: ReturnType<typeof useMemoUserData>; update: (next: (draft: AppData) => AppData) => void; user: User; notify: (message: string) => void }) {
-  const [selected, setSelected] = useState<string[]>(() => data.subjects.map((item) => item.id));
-  const [days, setDays] = useState(14);
-  const [pace, setPace] = useState<PlanPace>("normal");
-  const [draft, setDraft] = useState<Task[]>([]);
-  const [fromMine, setFromMine] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState("");
-  // Montagem manual do cronograma, sem passar pela IA (sugestão do brenasso).
-  const [manualOpen, setManualOpen] = useState(false);
-  const [manualTitle, setManualTitle] = useState("");
-  const [manualSubject, setManualSubject] = useState("");
-  const [manualDay, setManualDay] = useState(1);
-  // Plano que voltou da agenda para edição: ao salvar, mantém o mesmo id.
-  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-
-  const chosen = data.subjects.filter((item) => selected.includes(item.id));
-  const target = planTarget(pace, days, chosen.length);
-
-  // O último plano salvo, reconhecido pelas tarefas que levam o mesmo planId.
-  const savedPlan = (() => {
-    const byPlan = new Map<string, Task[]>();
-    for (const task of data.tasks) {
-      if (!task.planId) continue;
-      byPlan.set(task.planId, [...(byPlan.get(task.planId) || []), task]);
-    }
-    let latest: { id: string; tasks: Task[]; createdAt: number } | null = null;
-    for (const [id, tasks] of byPlan) {
-      const createdAt = Math.max(...tasks.map((task) => task.createdAt));
-      if (!latest || createdAt > latest.createdAt) latest = { id, tasks, createdAt };
-    }
-    return latest;
-  })();
-
-  function editSavedPlan() {
-    if (!savedPlan) return;
-    const pending = savedPlan.tasks.filter((task) => !task.done);
-    const ids = new Set(pending.map((task) => task.id));
-    update((current) => ({ ...current, tasks: current.tasks.filter((task) => !ids.has(task.id)) }));
-    setDraft(pending.map((task) => ({ ...task, id: uid("draft") })).sort((a, b) => a.dueAt - b.dueAt));
-    setFromMine(false);
-    setEditingPlanId(savedPlan.id);
-    setConfirmRemove(false);
-    notify("O plano voltou para cá. Ajuste e salve de novo na agenda.");
-  }
-
-  function removeSavedPlan() {
-    if (!savedPlan) return;
-    if (!confirmRemove) {
-      setConfirmRemove(true);
-      return;
-    }
-    const pending = savedPlan.tasks.filter((task) => !task.done);
-    const ids = new Set(pending.map((task) => task.id));
-    update((current) => ({ ...current, tasks: current.tasks.filter((task) => !ids.has(task.id)) }));
-    setConfirmRemove(false);
-    notify(`${pending.length} ${pending.length === 1 ? "tarefa do plano saiu" : "tarefas do plano saíram"} da agenda.`);
-  }
-  const allSelected = selected.length === data.subjects.length && data.subjects.length > 0;
-
-  function toDraft(rows: Array<{ subjectId: string; title: string; note: string; day: number }>): Task[] {
-    return rows
-      .map((row) => ({
-        id: uid("draft"),
-        userId: user.id,
-        subjectId: row.subjectId,
-        title: row.title,
-        note: row.note,
-        dueAt: addDays(row.day),
-        done: false,
-        createdAt: Date.now(),
-      }))
-      .sort((a, b) => a.dueAt - b.dueAt);
-  }
-
-  function materialFor(subjectId: string, step: number) {
-    const materials = data.materials.filter((item) => item.subjectId === subjectId);
-    const pool = materials.filter((item) => !item.studied).length ? materials.filter((item) => !item.studied) : materials;
-    return pool.length ? pool[step % pool.length] : undefined;
-  }
-
-  /** `count` tarefas alternando matérias e etapas, espalhadas do dia 1 ao último. */
-  function quickRows(count: number) {
-    const steps = planPaceSteps[pace];
-    const rows: Array<{ subjectId: string; title: string; note: string; day: number }> = [];
-    for (let slot = 0; slot < count; slot += 1) {
-      const subject = chosen[slot % chosen.length];
-      // a etapa avança junto com o tempo: teoria no começo, revisão no fim
-      const stepIndex = Math.min(steps.length - 1, Math.floor((slot / Math.max(count, 1)) * steps.length));
-      const day = Math.min(days, 1 + Math.floor((slot * (days - 1)) / Math.max(count - 1, 1)));
-      rows.push({
-        subjectId: subject.id,
-        title: `${steps[stepIndex]}: ${subject.name}`,
-        note: materialFor(subject.id, slot)?.title || "",
-        day,
-      });
-    }
-    return rows;
-  }
-
-  function generateQuick() {
-    if (!chosen.length) return;
-    setError("");
-    setDraft(toDraft(quickRows(target)));
-    setFromMine(false);
-  }
-
-  /** Confere o total que a Mine devolveu: corta o excesso por igual e completa a falta. */
-  function fitToTarget(rows: Array<{ subjectId: string; title: string; note: string; day: number }>) {
-    if (rows.length > Math.ceil(target * 1.25)) {
-      const sorted = [...rows].sort((a, b) => a.day - b.day);
-      return Array.from({ length: target }, (_, index) => sorted[Math.floor((index * sorted.length) / target)]);
-    }
-    if (rows.length < Math.floor(target * 0.8)) {
-      return [...rows, ...quickRows(target - rows.length)];
-    }
-    return rows;
-  }
-
-  function generateWithMine() {
-    if (generating || !chosen.length) return;
-    setGenerating(true);
-    setError("");
-    const contextLines = chosen.map((subject) => {
-      const materials = data.materials.filter((item) => item.subjectId === subject.id);
-      const pending = materials.filter((item) => !item.studied).map((item) => item.title);
-      const studied = materials.filter((item) => item.studied).map((item) => item.title);
-      return `- ${subject.name}: para estudar: ${pending.slice(0, 8).join("; ") || "nenhum conteudo cadastrado"}${studied.length ? ` | ja estudados: ${studied.slice(0, 5).join("; ")}` : ""}`;
-    });
-    const context = [
-      `Total de dias ate a prova: ${days} (o dia ${days} e a vespera da prova).`,
-      `Ritmo desejado: ${pace}. Crie EXATAMENTE ${target} tarefas no total (${planPaceDaily[pace]}), somando todas as materias. Pode haver dias sem tarefa e dias com mais de uma.`,
-      "Materias e conteudos:",
-      ...contextLines,
-    ].join("\n");
-    requestAiTask({ task: "plan", prompt: `Monte um plano de estudos de ${days} dias para: ${chosen.map((item) => item.name).join(", ")}.`, context })
-      .then((text) => {
-        const rows = parsePlanText(text, chosen, days);
-        if (!rows.length) {
-          setError("A Mine não conseguiu montar o plano agora. Tente de novo ou use o plano rápido.");
-          return;
-        }
-        setDraft(toDraft(fitToTarget(rows)));
-        setFromMine(true);
-      })
-      .catch(() => setError("A Mine não conseguiu montar o plano agora. Tente de novo ou use o plano rápido."))
-      .finally(() => setGenerating(false));
-  }
-
-  /** Adiciona uma tarefa escrita à mão ao rascunho, sem chamar a Mine. */
-  function addManual() {
-    const title = manualTitle.trim();
-    const subjectId = manualSubject || chosen[0]?.id || data.subjects[0]?.id;
-    if (!title || !subjectId) return;
-    setDraft((current) =>
-      [
-        ...current,
-        {
-          id: uid("draft"),
-          userId: user.id,
-          subjectId,
-          title,
-          note: "",
-          dueAt: addDays(Math.min(Math.max(manualDay, 1), days)),
-          done: false,
-          createdAt: Date.now(),
-        },
-      ].sort((a, b) => a.dueAt - b.dueAt),
-    );
-    setManualTitle("");
-    setFromMine(false);
-  }
-
-  const grouped: Array<[number, Task[]]> = [];
-  for (const task of draft) {
-    const group = grouped.find(([dueAt]) => dueAt === task.dueAt);
-    if (group) group[1].push(task);
-    else grouped.push([task.dueAt, [task]]);
-  }
-  grouped.sort((a, b) => a[0] - b[0]);
-  const weekdayFormat = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
-  const dayNumber = (dueAt: number) => Math.max(1, Math.round((dueAt - today()) / 86400000));
-
-  return (
-    <>
-      <PageHeader
-        eyebrow="Plano de estudos"
-        title="Cronograma até a prova"
-        subtitle="Escolha as matérias e o ritmo — a Mine distribui as revisões pelos dias que faltam."
-      />
-      <div className="grid gap-5 xl:grid-cols-[.9fr_1.1fr]">
-        <Reveal>
-        <GlassCard className="self-start">
-          <SectionTitle icon={CalendarPlus} title="Configurar" />
-          {data.subjects.length ? (
-            <div className="mt-5 space-y-5">
-              <div>
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <p className="text-sm font-black text-white/62">Matérias</p>
-                  <button
-                    type="button"
-                    onClick={() => setSelected(allSelected ? [] : data.subjects.map((item) => item.id))}
-                    className="text-xs font-black uppercase tracking-[.14em] text-mint transition hover:text-white"
-                  >
-                    {allSelected ? "Limpar" : "Todas"}
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {data.subjects.map((subject) => {
-                    const active = selected.includes(subject.id);
-                    return (
-                      <button
-                        key={subject.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setSelected((current) => (current.includes(subject.id) ? current.filter((id) => id !== subject.id) : [...current, subject.id]))}
-                        className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-black transition-control duration-control ${
-                          active ? "text-black shadow-glowSoft" : "bg-white/[0.06] text-white/60 hover:bg-white/[0.1] hover:text-white"
-                        }`}
-                        style={active ? { backgroundColor: subject.color } : undefined}
-                      >
-                        <motion.span
-                          className="grid h-4 w-4 place-items-center rounded-full"
-                          animate={{ backgroundColor: active ? "rgba(0,0,0,.5)" : subject.color }}
-                          transition={spring.snappy}
-                        >
-                          {active ? <Check className="h-3 w-3 text-white" /> : null}
-                        </motion.span>
-                        {subject.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              {/*
-                O teto era 60 dias, o que não cobre quem se prepara para ENEM ou
-                vestibular com meses de antecedência (sugestão do brenasso).
-                Agora vai até 365, e o número também pode ser digitado — arrastar
-                um range de 365 posições até o dia exato é impraticável.
-              */}
-              <label className="block">
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-black text-white/62">
-                  Dias até a prova:
-                  <input
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={days}
-                    onChange={(event) => setDays(Math.min(Math.max(Math.round(Number(event.target.value)) || 1, 1), 365))}
-                    aria-label="Dias até a prova"
-                    className="w-20 rounded-lg border border-white/12 bg-black/40 px-2 py-1 text-[13px] tabular text-mint outline-none transition focus:border-mint/60"
-                  />
-                  <span className="text-white/45">· prova em {shortDateWithYear(addDays(days))}</span>
-                </span>
-                <input
-                  value={days}
-                  min={1}
-                  max={365}
-                  onChange={(event) => setDays(Number(event.target.value))}
-                  type="range"
-                  aria-label="Ajustar dias até a prova"
-                  className="mt-3 w-full accent-mint"
-                />
-              </label>
-              <div>
-                <p className="mb-2 text-sm font-black text-white/62">Ritmo</p>
-                <div className="flex flex-wrap gap-2">
-                  {(["leve", "normal", "intenso"] as const).map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={pace === value}
-                      onClick={() => setPace(value)}
-                      className={`relative rounded-full px-4 py-2 text-[13px] font-black capitalize transition-colors duration-control ${
-                        pace === value ? "text-black" : "bg-white/[0.06] text-white/60 hover:bg-white/[0.1] hover:text-white"
-                      }`}
-                    >
-                      {pace === value ? (
-                        <motion.span layoutId="plan-pace" className="absolute inset-0 rounded-full bg-mint shadow-glowSoft" transition={spring.snappy} />
-                      ) : null}
-                      <span className="relative">{value}</span>
-                    </button>
-                  ))}
-                </div>
-                {/* só entrada: com mode="wait" a dica antiga podia ficar presa na tela */}
-                <motion.p
-                  key={pace}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="mt-2 text-[11px] font-bold text-white/40"
-                >
-                  {planPaceHint(pace, days, chosen.length)}
-                </motion.p>
-              </div>
-              {error ? (
-                <motion.p
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="rounded-xl border border-roseGlow/25 bg-roseGlow/10 p-3 text-[13px] font-bold text-roseGlow"
-                >
-                  {error}
-                </motion.p>
-              ) : null}
-              <div className="flex flex-wrap gap-3">
-                <motion.button
-                  type="button"
-                  onClick={generateWithMine}
-                  disabled={generating || !chosen.length}
-                  whileTap={{ scale: 0.98 }}
-                  transition={spring.snappy}
-                  className="sheen group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-mint to-mintDeep px-5 py-3 font-black text-black shadow-glow transition-shadow duration-control hover:shadow-[0_0_58px_rgba(52,211,153,.45)] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
-                >
-                  {generating ? (
-                    <Loader2 className="relative h-5 w-5 animate-spin" />
-                  ) : (
-                    <Sparkles className="relative h-5 w-5 transition-transform duration-control group-hover:rotate-12 group-hover:scale-110" />
-                  )}
-                  <span className="relative">{generating ? "A Mine está montando..." : "Gerar com a Mine"}</span>
-                </motion.button>
-                <motion.button
-                  type="button"
-                  onClick={generateQuick}
-                  disabled={!chosen.length}
-                  whileTap={{ scale: 0.98 }}
-                  transition={spring.snappy}
-                  className="group inline-flex items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/[0.06] px-5 py-3 font-black text-white/80 transition-control duration-control hover:border-mint/40 hover:bg-mint/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  <Zap className="h-5 w-5 transition-transform duration-control group-hover:scale-110" />
-                  Plano rápido
-                </motion.button>
-                <motion.button
-                  type="button"
-                  onClick={() => setManualOpen((value) => !value)}
-                  aria-expanded={manualOpen}
-                  whileTap={{ scale: 0.98 }}
-                  transition={spring.snappy}
-                  className="group inline-flex items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/[0.06] px-5 py-3 font-black text-white/80 transition-control duration-control hover:border-mint/40 hover:bg-mint/10 hover:text-white"
-                >
-                  <Plus className={`h-5 w-5 transition-transform duration-control ${manualOpen ? "rotate-45" : "group-hover:scale-110"}`} />
-                  Escrever eu mesmo
-                </motion.button>
-              </div>
-              {manualOpen ? (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="rounded-2xl border border-white/12 bg-white/[0.04] p-4"
-                >
-                  <p className="mb-3 text-sm font-black text-white/62">Adicionar tarefa ao cronograma</p>
-                  <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                    <input
-                      value={manualTitle}
-                      onChange={(event) => setManualTitle(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          addManual();
-                        }
-                      }}
-                      placeholder="Ex: Revisar termodinâmica"
-                      aria-label="Título da tarefa"
-                      className="h-12 w-full rounded-xl border border-white/12 bg-white/[0.06] px-4 text-white outline-none transition placeholder:text-white/35 focus:border-mint/60"
-                    />
-                    <div className="flex gap-2">
-                      <select
-                        value={manualSubject || chosen[0]?.id || ""}
-                        onChange={(event) => setManualSubject(event.target.value)}
-                        aria-label="Matéria da tarefa"
-                        className="h-12 rounded-xl border border-white/12 bg-white/[0.06] px-3 text-[13px] font-bold text-white outline-none transition focus:border-mint/60"
-                      >
-                        {(chosen.length ? chosen : data.subjects).map((subject) => (
-                          <option key={subject.id} value={subject.id} className="bg-[#0d0d11]">
-                            {subject.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="number"
-                        min={1}
-                        max={days}
-                        value={manualDay}
-                        onChange={(event) => setManualDay(Math.min(Math.max(Math.round(Number(event.target.value)) || 1, 1), days))}
-                        aria-label="Dia da tarefa"
-                        title="Dia"
-                        className="h-12 w-20 rounded-xl border border-white/12 bg-white/[0.06] px-3 text-[13px] tabular text-white outline-none transition focus:border-mint/60"
-                      />
-                      <motion.button
-                        type="button"
-                        onClick={addManual}
-                        disabled={!manualTitle.trim()}
-                        whileTap={{ scale: 0.94 }}
-                        transition={spring.snappy}
-                        aria-label="Adicionar tarefa"
-                        className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-mint to-mintDeep text-black shadow-glowSoft transition disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
-                      >
-                        <Plus className="h-5 w-5" />
-                      </motion.button>
-                    </div>
-                  </div>
-                  <p className="mt-2 text-[12px] font-bold text-white/35">Dia 1 é amanhã. As tarefas entram direto no cronograma ao lado.</p>
-                </motion.div>
-              ) : null}
-              {!chosen.length && <p className="text-[13px] font-bold text-white/45">Escolha ao menos uma matéria para gerar o plano.</p>}
-            </div>
-          ) : (
-            <div className="mt-5">
-              <EmptyState icon={BookOpen} title="Nenhuma matéria ainda" text="Crie suas matérias na tela inicial para montar um cronograma." />
-            </div>
-          )}
-        </GlassCard>
-        </Reveal>
-        <Reveal delay={0.08} direction="left">
-        <GlassCard>
-          <SectionTitle
-            icon={CalendarCheck}
-            title="Seu cronograma"
-            action={
-              draft.length ? (
-                <PrimaryButton
-                  icon={CalendarCheck}
-                  onClick={() => {
-                    const planId = editingPlanId || uid("plan");
-                    update((data) => ({ ...data, tasks: [...data.tasks, ...draft.map((task) => ({ ...task, id: uid("task"), planId }))] }));
-                    setDraft([]);
-                    setEditingPlanId(null);
-                    notify("Plano adicionado à agenda.");
-                    celebrate(window.innerWidth / 2, window.innerHeight * 0.35, { count: 70, spread: 1.6 });
-                    mineSays("Plano no caderno! Já tá tudo na agenda.", "wow");
-                    go("agenda");
-                  }}
-                >
-                  Salvar na agenda
-                </PrimaryButton>
-              ) : null
-            }
-          />
-          <AnimatePresence initial={false} mode="wait">
-            {generating ? <PlanGenerationAnimation subjects={chosen} days={days} pace={pace} /> : null}
-          </AnimatePresence>
-          {!generating && draft.length ? (
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-bold text-white/50">
-              <span>{draft.length} tarefas</span>
-              <span>{new Set(draft.map((task) => task.subjectId)).size} matérias</span>
-              <span>até {shortDateWithYear(draft[draft.length - 1].dueAt)}</span>
-              {fromMine && (
-                <span className="inline-flex items-center gap-1.5 text-mint">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  feito pela Mine
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  // Descartar a edição de um plano salvo devolve as tarefas à agenda.
-                  if (editingPlanId) {
-                    const planId = editingPlanId;
-                    update((data) => ({ ...data, tasks: [...data.tasks, ...draft.map((task) => ({ ...task, id: uid("task"), planId }))] }));
-                    setEditingPlanId(null);
-                  }
-                  setDraft([]);
-                }}
-                className="ml-auto font-black text-white/45 underline-offset-4 transition hover:text-red-200 hover:underline"
-              >
-                Descartar
-              </button>
-            </div>
-          ) : null}
-          <div className="mt-4 space-y-5">
-            {!generating && grouped.map(([dueAt, tasks], groupIndex) => (
-              <motion.div
-                key={dueAt}
-                initial={{ opacity: 0, x: -14 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: Math.min(groupIndex * 0.05, 0.5), duration: 0.45, ease: ease.out }}
-              >
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="rounded-full bg-mint/12 px-3 py-1 text-[11px] font-black uppercase tracking-[.14em] text-mint">Dia {dayNumber(dueAt)}</span>
-                  <span className="text-[13px] font-bold text-white/45">
-                    {weekdayFormat.format(new Date(dueAt))} · {shortDate(dueAt)} · {dateLabel(dueAt)}
-                  </span>
-                </div>
-                {/* linha do tempo à esquerda: o cronograma lê como uma trilha */}
-                <div className="relative ml-3 mt-2 space-y-2 border-l border-white/10 pl-4">
-                  <span aria-hidden className="absolute -left-[5px] top-3 h-2.5 w-2.5 rounded-full bg-mint shadow-glowSoft" />
-                  {tasks.map((task) => {
-                    const subject = data.subjects.find((item) => item.id === task.subjectId);
-                    return (
-                      <motion.div
-                        key={task.id}
-                        layout
-                        exit={{ opacity: 0, x: -20 }}
-                        className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 transition-colors hover:border-white/20 hover:bg-white/[0.07]"
-                      >
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: subject?.color || "#34D399" }} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-black leading-tight">{task.title}</p>
-                          <p className="truncate text-[13px] text-white/45">
-                            {subject?.name || "Matéria"}
-                            {task.note ? ` · ${task.note}` : ""}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setDraft((current) => current.filter((item) => item.id !== task.id))}
-                          aria-label={`Remover ${task.title}`}
-                          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white/30 opacity-0 transition-control duration-control hover:bg-roseGlow/12 hover:text-roseGlow focus-visible:opacity-100 group-hover:opacity-100"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </motion.div>
-            ))}
-            {!generating && !draft.length && savedPlan ? (
-              <div className="rounded-2xl border border-mint/25 bg-mint/[0.06] p-4">
-                <p className="font-black">Último plano salvo na agenda</p>
-                <p className="mt-1 text-[13px] font-bold text-white/55">
-                  {savedPlan.tasks.length} {savedPlan.tasks.length === 1 ? "tarefa" : "tarefas"} · {savedPlan.tasks.filter((task) => task.done).length} feitas · até{" "}
-                  {shortDateWithYear(Math.max(...savedPlan.tasks.map((task) => task.dueAt)))}
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={editSavedPlan}
-                    className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.06] px-4 py-2 text-[13px] font-black text-white/80 transition hover:border-mint/40 hover:text-white"
-                  >
-                    <Pencil className="h-4 w-4" /> Editar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={removeSavedPlan}
-                    onBlur={() => setConfirmRemove(false)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-roseGlow/30 bg-roseGlow/10 px-4 py-2 text-[13px] font-black text-roseGlow transition hover:bg-roseGlow/20"
-                  >
-                    <Trash2 className="h-4 w-4" /> {confirmRemove ? "Confirmar: tirar da agenda" : "Remover da agenda"}
-                  </button>
-                </div>
-                <p className="mt-2 text-[12px] font-bold text-white/40">Editar ou remover mexe só nas tarefas ainda não feitas.</p>
-              </div>
-            ) : null}
-            {!generating && !draft.length ? (
-              <EmptyState
-                icon={CalendarPlus}
-                title={savedPlan ? "Montar outro plano" : "Sem cronograma ainda"}
-                text="Escolha as matérias, ajuste os dias e peça para a Mine montar seu plano até a prova."
-              />
-            ) : null}
-          </div>
-        </GlassCard>
-        </Reveal>
-      </div>
-    </>
-  );
-}
-
-function Stars({ value, size = "h-4 w-4" }: { value: number; size?: string }) {
-  return (
-    <span className="inline-flex items-center gap-0.5" role="img" aria-label={`${value} de 5 estrelas`}>
-      {[1, 2, 3, 4, 5].map((star) => (
-        <Star key={star} className={`${size} ${star <= value ? "fill-amber-300 text-amber-300" : "text-white/20"}`} />
-      ))}
-    </span>
-  );
-}
-
-function CommentsView({
-  data,
-  user,
-  update,
-  notify,
-  setModal,
-}: {
-  data: ReturnType<typeof useMemoUserData>;
-  user: User;
-  update: (next: (draft: AppData) => AppData) => void;
-  notify: (message: string) => void;
-  setModal: (modal: Modal) => void;
-}) {
-  const [text, setText] = useState("");
-  const [rating, setRating] = useState(5);
-  const [hover, setHover] = useState(0);
-  const comments = [...data.comments].sort((a, b) => b.createdAt - a.createdAt);
-  const average = comments.length ? comments.reduce((sum, item) => sum + item.rating, 0) / comments.length : 0;
-  const distribution = [5, 4, 3, 2, 1].map((star) => ({ star, count: comments.filter((item) => item.rating === star).length }));
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    update((draft) => ({
-      ...draft,
-      comments: [
-        ...draft.comments,
-        {
-          id: uid("comment"),
-          userId: user.id,
-          name: user.settings.displayName || user.name,
-          text: trimmed.slice(0, 500),
-          rating,
-          createdAt: Date.now(),
-        },
-      ],
-    }));
-    setText("");
-    setRating(5);
-    notify("Comentário enviado. Obrigado!");
-    celebrateFrom(event.currentTarget as Element, { count: 30 });
-    mineSays("Bilhete colado no mural!", "happy");
-  }
-
-  return (
-    <>
-      <PageHeader eyebrow="Comentários" title="O que estão achando" subtitle="A avaliação da comunidade sobre a Minerva — e o espaço para você deixar a sua." />
-      <div className="grid gap-5 xl:grid-cols-[.9fr_1.1fr]">
-        <Reveal>
-        <GlassCard className="self-start">
-          <SectionTitle icon={MessageCircle} title="Deixe seu comentário" />
-          <p className="mt-3 text-sm leading-relaxed text-white/52">Conte o que você achou da Minerva: o que gostou, o que usa mais e o que podemos melhorar.</p>
-          <form onSubmit={submit} className="mt-5 space-y-4">
-            <div>
-              <p className="mb-2 text-[13px] font-black text-white/60">Sua nota</p>
-              <div className="flex items-center gap-1" onMouseLeave={() => setHover(0)}>
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <motion.button
-                    key={star}
-                    type="button"
-                    aria-label={`Avaliar com ${star} ${star === 1 ? "estrela" : "estrelas"}`}
-                    aria-pressed={rating === star}
-                    onClick={() => setRating(star)}
-                    onMouseEnter={() => setHover(star)}
-                    whileHover={{ scale: 1.18, rotate: -8 }}
-                    whileTap={{ scale: 0.9 }}
-                    transition={spring.snappy}
-                    className="rounded-lg p-1"
-                  >
-                    <Star
-                      className={`h-7 w-7 transition-colors duration-200 ${
-                        star <= (hover || rating) ? "fill-amberGlow text-amberGlow drop-shadow-[0_0_8px_rgba(251,191,36,.5)]" : "text-white/20"
-                      }`}
-                    />
-                  </motion.button>
-                ))}
-                <span className="ml-2 text-[13px] font-black tabular text-white/50">{hover || rating}/5</span>
-              </div>
-            </div>
-            <label className="block">
-              <span className="text-[13px] font-black text-white/60">Comentário</span>
-              <textarea
-                value={text}
-                onChange={(event) => setText(event.target.value.slice(0, 500))}
-                rows={4}
-                placeholder="Ex: A Mine me ajudou muito a estudar para a prova de..."
-                className="mt-2 w-full resize-none rounded-2xl border border-white/12 bg-black/30 p-4 outline-none transition-control duration-control placeholder:text-white/38 focus:border-mint/60 focus:bg-black/45 focus:shadow-glowSoft"
-              />
-              <span className={`mt-1 block text-right text-[11px] font-bold tabular ${text.length > 450 ? "text-amberGlow" : "text-white/35"}`}>{text.length}/500</span>
-            </label>
-            <PrimaryButton icon={MessageCircle}>Enviar comentário</PrimaryButton>
-          </form>
-        </GlassCard>
-        </Reveal>
-        <Reveal delay={0.08} direction="left">
-        <GlassCard>
-          <SectionTitle icon={Star} title={`Comentários (${comments.length})`} />
-          {comments.length ? (
-            <div className="mt-4 flex flex-col gap-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:flex-row sm:items-center">
-              <div className="flex shrink-0 flex-col items-center gap-1 sm:w-28">
-                <p className="font-display text-[2.6rem] font-black leading-none tabular text-amberGlow">
-                  <CountUp value={average} decimals={1} />
-                </p>
-                <Stars value={Math.round(average)} />
-                <p className="text-[11px] font-bold text-white/42">
-                  {comments.length} {comments.length === 1 ? "avaliação" : "avaliações"}
-                </p>
-              </div>
-              <div className="min-w-0 flex-1 space-y-1.5">
-                {distribution.map(({ star, count }, index) => (
-                  <div key={star} className="flex items-center gap-2 text-[11px] font-bold text-white/45">
-                    <span className="w-3 shrink-0 text-right tabular">{star}</span>
-                    <Star className="h-3 w-3 shrink-0 fill-amberGlow text-amberGlow" />
-                    <AnimatedBar
-                      value={comments.length ? (count / comments.length) * 100 : 0}
-                      className="min-w-0 flex-1"
-                      height={7}
-                      from="#FBBF24"
-                      to="#FB7185"
-                      delay={index * 0.06}
-                    />
-                    <span className="w-6 shrink-0 text-right tabular">{count}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <Stagger className="caderno-wall mt-6" gap={0.05}>
-            {comments.map((comment, index) => (
-              <StaggerItem key={comment.id}>
-              <article
-                className="caderno-note-card group"
-                style={{ "--note": ["var(--hl-yellow)", "var(--hl-mint)", "var(--hl-pink)", "var(--hl-lilac)"][index % 4], "--tilt": `${((index * 37) % 7) - 3}deg` } as React.CSSProperties}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mint/15 font-display font-black text-mint ring-1 ring-inset ring-mint/20">
-                    {comment.name.trim().charAt(0).toUpperCase() || "?"}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-black leading-tight">
-                      {comment.name}
-                      {comment.userId === user.id ? (
-                        <span className="ml-2 rounded-full bg-mint/12 px-2 py-0.5 text-[10px] font-black uppercase text-mint">você</span>
-                      ) : null}
-                    </p>
-                    <div className="mt-0.5 flex items-center gap-2 text-[11px] font-bold text-white/38">
-                      <Stars value={comment.rating} size="h-3 w-3" />
-                      <span>{shortDate(comment.createdAt)}</span>
-                    </div>
-                  </div>
-                  {comment.userId === user.id ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setModal({
-                          type: "confirm",
-                          title: "Excluir seu comentário?",
-                          body: "Ele será removido para todos os visitantes do site.",
-                          onConfirm: () => {
-                            update((draft) => ({ ...draft, comments: draft.comments.filter((item) => item.id !== comment.id) }));
-                            notify("Comentário excluído.");
-                          },
-                        })
-                      }
-                      aria-label="Excluir seu comentário"
-                      className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white/25 opacity-0 transition-control duration-control hover:bg-roseGlow/12 hover:text-roseGlow focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                </div>
-                <p className="caderno-note-text mt-3 whitespace-pre-line">{comment.text}</p>
-              </article>
-              </StaggerItem>
-            ))}
-          </Stagger>
-          {!comments.length ? (
-            <EmptyState icon={MessageCircle} title="Nenhum comentário ainda" text="Seja a primeira pessoa a contar o que achou da Minerva." />
-          ) : null}
-        </GlassCard>
-        </Reveal>
-      </div>
-    </>
-  );
-}
-
-export const updateCategoryMeta: Record<UpdateCategory, { label: string; icon: LucideIcon }> = {
-  novidade: { label: "Novidade", icon: Sparkles },
-  melhoria: { label: "Melhoria", icon: Wand2 },
-  correcao: { label: "Correção", icon: CheckCircle2 },
-};
-
-export const suggestionCategories: Array<{ id: SiteSuggestion["category"]; label: string; icon: LucideIcon }> = [
-  { id: "ideia", label: "Ideia", icon: Sparkles },
-  { id: "melhoria", label: "Melhoria", icon: Wand2 },
-  { id: "erro", label: "Erro", icon: XCircle },
-  { id: "conteudo", label: "Conteúdo", icon: BookOpen },
-];
-
-export function suggestionStatusLabel(status: SiteSuggestion["status"]) {
-  if (status === "planejada") return "Planejada";
-  if (status === "analisando") return "Em análise";
-  if (status === "concluida") return "Concluída";
-  if (status === "recusada") return "Não entrou";
-  return "Recebida";
-}
-
-export const suggestionStatusOrder: SiteSuggestion["status"][] = ["nova", "analisando", "planejada", "concluida", "recusada"];
-
-function SuggestionsView({
-  data,
-  user,
-  update,
-  notify,
-  setModal,
-}: {
-  data: ReturnType<typeof useMemoUserData>;
-  user: User;
-  update: (next: (draft: AppData) => AppData) => void;
-  notify: (message: string) => void;
-  setModal: (modal: Modal) => void;
-}) {
-  const [text, setText] = useState("");
-  const [category, setCategory] = useState<SiteSuggestion["category"]>("ideia");
-  const suggestions = [...data.suggestions].sort((a, b) => b.createdAt - a.createdAt);
-  const mine = suggestions.filter((item) => item.userId === user.id).length;
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    update((draft) => ({
-      ...draft,
-      suggestions: [
-        ...draft.suggestions,
-        {
-          id: uid("suggestion"),
-          userId: user.id,
-          name: user.settings.displayName || user.name,
-          category,
-          text: trimmed.slice(0, 700),
-          status: "nova",
-          createdAt: Date.now(),
-        },
-      ],
-    }));
-    setText("");
-    setCategory("ideia");
-    notify("Sugestão enviada. Obrigado por ajudar a melhorar a Minerva!");
-    launchPlane(event.currentTarget as Element);
-    mineSays("Ideia recebida! Vou carimbar quando sair do papel.", "wow");
-  }
-
-  return (
-    <>
-      <PageHeader eyebrow="Sugestões" title="Ajude a melhorar a Minerva" subtitle="Ideias, melhorias e erros percebidos — tudo com status acompanhável." />
-      <div className="grid gap-5 xl:grid-cols-[.9fr_1.1fr]">
-        <Reveal>
-        <GlassCard className="self-start">
-          <SectionTitle icon={Sparkles} title="Enviar sugestão" />
-          <p className="mt-3 text-sm leading-relaxed text-white/52">Conte uma melhoria, um erro percebido ou um recurso que deixaria a Minerva melhor para estudar.</p>
-          <form onSubmit={submit} className="mt-5 space-y-4">
-            <div>
-              <p className="mb-2 text-[13px] font-black text-white/60">Tipo</p>
-              <div className="grid grid-cols-2 gap-2">
-                {suggestionCategories.map((item) => {
-                  const Icon = item.icon;
-                  const active = category === item.id;
-                  return (
-                    <motion.button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setCategory(item.id)}
-                      aria-pressed={active}
-                      whileTap={{ scale: 0.96 }}
-                      transition={spring.snappy}
-                      className={`relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-2xl border px-3 py-3 text-[13px] font-black transition-colors duration-control ${
-                        active ? "border-mint text-black" : "border-white/12 bg-white/[0.05] text-white/65 hover:border-mint/40 hover:text-white"
-                      }`}
-                    >
-                      {active ? (
-                        <motion.span layoutId="suggestion-category" className="absolute inset-0 bg-mint" transition={spring.snappy} />
-                      ) : null}
-                      <Icon className="relative h-4 w-4" />
-                      <span className="relative">{item.label}</span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            </div>
-            <label className="block">
-              <span className="text-[13px] font-black text-white/60">Sugestão</span>
-              <textarea
-                value={text}
-                onChange={(event) => setText(event.target.value.slice(0, 700))}
-                rows={4}
-                placeholder="Ex: Seria bom ter um modo para comparar duas matérias..."
-                className="mt-2 w-full resize-none rounded-2xl border border-white/12 bg-black/30 p-4 outline-none transition-control duration-control placeholder:text-white/38 focus:border-mint/60 focus:bg-black/45 focus:shadow-glowSoft"
-              />
-              <span className={`mt-1 block text-right text-[11px] font-bold tabular ${text.length > 630 ? "text-amberGlow" : "text-white/35"}`}>{text.length}/700</span>
-            </label>
-            <PrimaryButton icon={Sparkles}>Enviar sugestão</PrimaryButton>
-          </form>
-        </GlassCard>
-        </Reveal>
-        <Reveal delay={0.08} direction="left">
-        <GlassCard>
-          <SectionTitle
-            icon={ListChecks}
-            title={`Sugestões (${suggestions.length})`}
-            hint={suggestions.length ? `${mine} ${mine === 1 ? "enviada por você" : "enviadas por você"}` : undefined}
-          />
-          <Stagger className="mt-4 space-y-3" gap={0.045}>
-            {suggestions.map((suggestion) => {
-              const categoryInfo = suggestionCategories.find((item) => item.id === suggestion.category) || suggestionCategories[0];
-              return (
-                <StaggerItem key={suggestion.id}>
-                <article className="caderno-idea-card group">
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mint/15 font-display font-black text-mint ring-1 ring-inset ring-mint/20">
-                      {suggestion.name.trim().charAt(0).toUpperCase() || "?"}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-black">
-                        {suggestion.name}
-                        {suggestion.userId === user.id ? <span className="ml-2 rounded-full bg-mint/12 px-2 py-0.5 text-[10px] font-black uppercase text-mint">você</span> : null}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-white/40">
-                        <span className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] font-black uppercase text-white/55">{categoryInfo.label}</span>
-                        <span className={`caderno-stamp-chip is-${suggestion.status}`}>{suggestionStatusLabel(suggestion.status)}</span>
-                        <span>{shortDate(suggestion.createdAt)}</span>
-                      </div>
-                    </div>
-                    {suggestion.userId === user.id ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setModal({
-                            type: "confirm",
-                            title: "Excluir sua sugestão?",
-                            body: "Ela será removida do site para todos.",
-                            onConfirm: () => {
-                              update((draft) => ({ ...draft, suggestions: draft.suggestions.filter((item) => item.id !== suggestion.id) }));
-                              notify("Sugestão excluída.");
-                            },
-                          })
-                        }
-                        aria-label="Excluir sua sugestão"
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white/25 opacity-0 transition-control duration-control hover:bg-roseGlow/12 hover:text-roseGlow focus-visible:opacity-100 group-hover:opacity-100"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    ) : null}
-                  </div>
-                  <p className="mt-3 whitespace-pre-line leading-7 text-white/75">{suggestion.text}</p>
-                </article>
-                </StaggerItem>
-              );
-            })}
-          </Stagger>
-          {!suggestions.length ? (
-            <EmptyState icon={Sparkles} title="Nenhuma sugestão ainda" text="Seja a primeira pessoa a sugerir uma melhoria para a Minerva." />
-          ) : null}
-        </GlassCard>
-        </Reveal>
-      </div>
-    </>
-  );
-}
-const teamMembers = ["Samuel", "Gabriel Batochi", "Gabriel dos Santos", "Lucas", "Jonathan"];
-
-function TeamAvatar({ name, highlight }: { name: string; highlight?: boolean }) {
-  const initial = name.trim().charAt(0).toUpperCase();
-  return (
-    <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl font-display text-lg font-black ${highlight ? "bg-mint text-black shadow-glow" : "bg-white/[0.08] text-white"}`}>
-      {initial}
-    </span>
-  );
-}
-
-function TeamChip({ name }: { name: string }) {
-  const initial = name.trim().charAt(0).toUpperCase();
-  return (
-    <motion.div
-      whileHover={{ y: -3 }}
-      transition={spring.snappy}
-      className="flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.05] py-1.5 pl-1.5 pr-4 transition-colors hover:border-mint/30 hover:bg-white/[0.08]"
-    >
-      <span className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.08] font-display text-sm font-black text-white">{initial}</span>
-      <span className="text-[13px] font-bold text-white/80">{name}</span>
-    </motion.div>
-  );
-}
-
-function AboutView() {
-  const features = [
-    [Bot, "Mine, sua tutora de IA", "Explica qualquer assunto, resolve passo a passo, corrige você e entende até quem escreve com pressa."],
-    [ClipboardCheck, "Modo prova", "Simulados de múltipla escolha gerados na hora pela IA, com correção e explicação a cada questão."],
-    [Brain, "Mapa mental", "A Mine resume a matéria em um mapa visual de tópicos e subtópicos em segundos."],
-    [BookOpen, "Matérias e conteúdos", "Reúna PDFs, links, imagens e anotações organizados por matéria."],
-    [CalendarPlus, "Cronograma até a prova", "Monte um plano de revisão por matéria e envie direto para a sua agenda."],
-    [Activity, "Progresso", "Acompanhe quanto você já estudou em cada matéria, sem se perder."],
-    [Layers, "Flashcards inteligentes", "A Mine cria cartões dos seus conteúdos e agenda revisões espaçadas para você memorizar de verdade."],
-    [Search, "Busca global", "Ache qualquer matéria, conteúdo, anotação ou tarefa em um só lugar."],
-  ] as const;
-  return (
-    <>
-      <PageHeader eyebrow="Sobre" title="Minerva" subtitle="O que a plataforma faz e quem está por trás dela." />
-      <Reveal>
-        <HeroCard>
-          <div className="flex flex-col gap-7 md:flex-row md:items-center">
-            <div className="relative shrink-0 [perspective:800px]">
-              {/* A Mine se apresenta: olha para o cursor, e rabiscos se desenham em volta. */}
-              <motion.div
-                className="caderno-about-mine grid h-36 w-36 place-items-center rounded-[2.2rem] p-3"
-                whileHover={{ rotate: -6, scale: 1.05 }}
-                transition={spring.soft}
-              >
-                <MineFace track />
-              </motion.div>
-              <Doodle kind="sparkle" className="absolute -right-5 -top-4 h-9 w-9" delay={500} />
-              <Doodle kind="heart" className="absolute -bottom-3 -left-4 h-8 w-8 !text-margin" delay={900} />
-              <Doodle kind="arrow" className="absolute -right-10 bottom-2 hidden h-10 w-10 md:block" delay={1300} />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-display text-[2rem] font-black leading-tight md:text-5xl">
-                <HighlightTitle text="Tudo o que você precisa para aprender, em um só lugar." />
-              </h2>
-              <p className="mt-4 max-w-3xl leading-relaxed text-white/58">
-                A Minerva junta seus conteúdos, tarefas e provas com a Mine — uma tutora de IA que explica, faz simulados e estuda junto com você.
-              </p>
-            </div>
-          </div>
-        </HeroCard>
-      </Reveal>
-
-      <Stagger className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" gap={0.055}>
-        {features.map(([Icon, title, text]) => (
-          <StaggerItem key={title} className="h-full">
-            <Tilt3D max={6} lift={8} className="h-full">
-              <div className="glass depth-panel group relative h-full overflow-hidden rounded-lg p-5 transition-colors duration-control hover:border-mint/25 md:p-6">
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-mint/20 opacity-0 blur-3xl transition-opacity duration-surface group-hover:opacity-100"
-                />
-                <span className="relative grid h-12 w-12 place-items-center rounded-2xl bg-mint/12 text-mint ring-1 ring-inset ring-mint/20 transition-transform duration-control group-hover:scale-105">
-                  <Icon className="h-6 w-6" />
-                </span>
-                <h3 className="relative mt-5 font-display text-xl font-black leading-tight">{title}</h3>
-                <p className="relative mt-2 text-[14px] leading-relaxed text-white/54">{text}</p>
-              </div>
-            </Tilt3D>
-          </StaggerItem>
-        ))}
-      </Stagger>
-
-      <div className="mt-5">
-        <Reveal delay={0.06}>
-          <GlassCard>
-            <SectionTitle icon={Users} title="Equipe do projeto" hint="quem desenvolveu a Minerva" />
-            <div className="mt-5 flex items-center gap-4 rounded-2xl border border-mint/30 bg-mint/[0.08] p-4">
-              <TeamAvatar name="Davi" highlight />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-xl font-black">Davi</span>
-                  <span className="rounded-full bg-mint px-2.5 py-0.5 text-[11px] font-black text-black">DEV</span>
-                </div>
-                <p className="text-[13px] text-white/55">Criador do app e do site</p>
-              </div>
-            </div>
-            <p className="mt-5 text-[10px] font-black uppercase tracking-[.24em] text-white/32">Colaboradores</p>
-            <Stagger className="mt-3 flex flex-wrap gap-2.5" gap={0.05}>
-              {teamMembers.map((member) => (
-                <StaggerItem key={member}>
-                  <TeamChip name={member} />
-                </StaggerItem>
-              ))}
-            </Stagger>
-            <div className="mt-6 flex items-center gap-3 border-t border-white/10 pt-5 text-[13px] font-bold text-white/68">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.07] text-mint">
-                <GraduationCap className="h-5 w-5" />
-              </span>
-              Turma do 3º ano — Desenvolvimento de Sistemas
-            </div>
-          </GlassCard>
-        </Reveal>
-      </div>
-    </>
-  );
-}
 
 export type GameId = "corrida" | "memoria" | "forca" | "caca" | "nexo" | "sequencia";
 export type LegacyGameId = "runner";
@@ -10843,6 +8550,8 @@ const seenMemorySize = 90;
 export const promptBlocklistSize = 35;
 
 /** O que já saiu por formato e matéria, para não repetir nas partidas seguintes. */
+
+
 export function readSeen(): Record<string, string[]> {
   try {
     return JSON.parse(localStorage.getItem(seenStorageKey) || "{}") as Record<string, string[]>;
@@ -13389,7 +11098,7 @@ Agora tente responder e me envie. Eu corrijo para você.`;
   return `${intro}\n\n${baseTopics.map((topic) => `- ${topic}: revise a ideia principal, veja um exemplo e tente explicar com suas palavras.`).join("\n")}\n\nPara treinar:\n${baseTopics.slice(0, 3).map((topic, index) => `${index + 1}. O que você lembra sobre ${topic}?`).join("\n")}\n\nPróximo passo: estude por ${user.settings?.focusMinutes || 25} minutos e marque o conteúdo como estudado.`;
 }
 
-function weeklyBars(sessions: Session[]) {
+export function weeklyBars(sessions: Session[]) {
   const labels = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
   return Array.from({ length: 7 }, (_, index) => {
     const day = today() - (6 - index) * 86400000;
@@ -13422,6 +11131,8 @@ rootHost.__minervaRoot = appRoot;
 
 appRoot.render(
   <React.StrictMode>
-    <App />
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
   </React.StrictMode>,
 );

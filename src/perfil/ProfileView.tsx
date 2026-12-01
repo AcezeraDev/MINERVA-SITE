@@ -4,7 +4,7 @@ import { focusMinutes } from "../insights";
 import { AnimatedBar, Reveal, Stagger, StaggerItem, Tilt3D, spring } from "../motion";
 import { motion } from "framer-motion";
 import { openA11yPanel } from "../acessibilidade/prefs";
-import { Accessibility, Activity, Award, Bell, BookOpen, Bot, Camera, Check, CheckCircle2, ChevronLeft, ClipboardCheck, Download, FileText, Flame, Gamepad2, ListChecks, Loader2, LogOut, MoonStar, RefreshCw, Sparkles, Target, Timer, Trophy, Users, Volume2, Wand2, XCircle, Zap, type LucideIcon } from "lucide-react";
+import { Accessibility, Activity, Award, Bell, BookOpen, Bot, Camera, Check, CheckCircle2, ChevronLeft, ClipboardCheck, Copy, Download, FileText, Flame, Gamepad2, KeyRound, ListChecks, Loader2, LogOut, MoonStar, RefreshCw, Sparkles, Target, Timer, Trophy, Users, Volume2, Wand2, XCircle, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AppearanceControls, Avatar, EmptyState, GlassCard, HeroCard, Input, Metric, PageHeader, Pill, PrimaryButton, SecondaryButton, SectionTitle, achievementIcons, apiJson, gamificationOf, go, loadImage, normalizeAccent, percent, readFileAsDataUrl, readSession, useMemoUserData, type AppData, type User } from "../main";
 
@@ -94,6 +94,27 @@ function OwnProfileView({ user, data, update, notify, logout }: { user: User; da
   const [bio, setBio] = useState(user.settings.bio || "");
   const [fotoErro, setFotoErro] = useState("");
   const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryCopied, setRecoveryCopied] = useState(false);
+
+  async function regenerateRecoveryCode() {
+    setRecoveryBusy(true);
+    try {
+      const token = readSession().token;
+      const result = await apiJson<{ recoveryCode: string }>("/api/recovery-code", {
+        method: "POST",
+        headers: token ? { authorization: `Bearer ${token}` } : undefined,
+      });
+      setRecoveryCode(result.recoveryCode);
+      setRecoveryCopied(false);
+      notify("Novo código de recuperação gerado. Guarde em um lugar seguro.");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "Não foi possível gerar o código agora.");
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
   const fotoInputRef = useRef<HTMLInputElement | null>(null);
   const gam = gamificationOf(data);
   const s = user.settings;
@@ -379,15 +400,38 @@ function OwnProfileView({ user, data, update, notify, logout }: { user: User; da
 
         <Reveal className="xl:col-span-12" delay={0.2}>
           <GlassCard>
-            <SectionTitle icon={Download} title="Seus dados" />
+            <SectionTitle icon={Download} title="Seus dados e segurança" />
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-white/52">
-              Baixe uma cópia de tudo o que você salvou na Minerva: matérias, conteúdos, tarefas, flashcards e conversas com a Mine.
+              Baixe uma cópia de tudo o que você salvou na Minerva ou gere um código de recuperação para trocar sua senha caso esqueça.
             </p>
-            <div className="mt-4">
+            <div className="mt-4 flex flex-wrap items-center gap-3">
               <SecondaryButton icon={Download} onClick={exportBackup}>
                 Baixar backup (JSON)
               </SecondaryButton>
+              <SecondaryButton icon={KeyRound} onClick={regenerateRecoveryCode}>
+                {recoveryBusy ? "Gerando..." : "Gerar código de recuperação"}
+              </SecondaryButton>
             </div>
+            {recoveryCode ? (
+              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-mint/30 bg-mint/[0.08] p-3.5">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] font-bold text-white/60">Anote este código (ele só aparece agora):</p>
+                  <p className="mt-0.5 font-mono text-lg font-black tracking-wider text-mint">{recoveryCode}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(recoveryCode).catch(() => {});
+                    setRecoveryCopied(true);
+                    notify("Código copiado!");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.07] px-3 py-2 text-[12px] font-black hover:bg-white/[0.12]"
+                >
+                  {recoveryCopied ? <Check className="h-4 w-4 text-mint" /> : <Copy className="h-4 w-4" />}
+                  {recoveryCopied ? "Copiado" : "Copiar"}
+                </button>
+              </div>
+            ) : null}
           </GlassCard>
         </Reveal>
       </div>
