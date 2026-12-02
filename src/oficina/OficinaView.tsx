@@ -124,9 +124,12 @@ function rodarHtml(desafio: Desafio, codigo: string, host: HTMLElement): Promise
 
 export function OficinaView({ data, user, update }: { data: ReturnType<typeof useMemoUserData>; user: User; update: (next: (draft: AppData) => AppData) => void }) {
   const [progresso, setProgresso] = useState<Progresso>(() => lerProgresso(user.id));
-  const [linguagem, setLinguagem] = useState<string>("python");
   const [desafioId, setDesafioId] = useState<string>(() => DESAFIOS.find((d) => !lerProgresso(user.id)[d.id]?.feito)?.id || DESAFIOS[0].id);
   const desafio = DESAFIOS.find((d) => d.id === desafioId) || DESAFIOS[0];
+  // A aba de linguagem sempre começa na linguagem do desafio aberto.
+  const [linguagem, setLinguagem] = useState<string>(() => desafio.linguagem);
+  /** Último desafio aberto em cada linguagem, para a troca de aba voltar nele. */
+  const ultimoPorLinguagem = useRef<Record<string, string>>({ [desafio.linguagem]: desafio.id });
   const [codigo, setCodigo] = useState(() => progresso[desafio.id]?.codigo ?? desafio.inicial);
   const [rodando, setRodando] = useState(false);
   const [status, setStatus] = useState("");
@@ -148,11 +151,29 @@ export function OficinaView({ data, user, update }: { data: ReturnType<typeof us
 
   const abrir = (id: string) => {
     const proximo = DESAFIOS.find((d) => d.id === id) || DESAFIOS[0];
+    ultimoPorLinguagem.current[proximo.linguagem] = proximo.id;
+    setLinguagem(proximo.linguagem);
     setDesafioId(proximo.id);
     setCodigo(progresso[proximo.id]?.codigo ?? proximo.inicial);
     setResultados(null);
     setDicaMine({ carregando: false, texto: "" });
     abortRef.current?.abort();
+  };
+
+  /**
+   * Trocar a aba de linguagem troca também o desafio aberto: o último aberto
+   * naquela linguagem ou, se nunca abriu nenhum, o primeiro ainda não resolvido.
+   * (Antes só filtrava a lista e o editor continuava no desafio da outra aba.)
+   */
+  const trocarLinguagem = (id: string) => {
+    if (id === desafio.linguagem) {
+      setLinguagem(id);
+      return;
+    }
+    const daLinguagem = DESAFIOS.filter((d) => d.linguagem === id);
+    const alvo = ultimoPorLinguagem.current[id] || daLinguagem.find((d) => !progresso[d.id]?.feito)?.id || daLinguagem[0]?.id;
+    if (alvo) abrir(alvo);
+    else setLinguagem(id);
   };
 
   const mudarCodigo = (texto: string) => {
@@ -265,7 +286,7 @@ export function OficinaView({ data, user, update }: { data: ReturnType<typeof us
           </div>
           <div className="ofi-ling" role="tablist" aria-label="Linguagem">
             {LINGUAGENS.map((l) => (
-              <button key={l.id} type="button" role="tab" aria-selected={linguagem === l.id} onClick={() => setLinguagem(l.id)}>
+              <button key={l.id} type="button" role="tab" aria-selected={linguagem === l.id} onClick={() => trocarLinguagem(l.id)}>
                 {l.nome}
               </button>
             ))}

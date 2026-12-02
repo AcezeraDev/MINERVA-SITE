@@ -29,10 +29,30 @@ type Simulado = {
   questoes: QuestaoEnem[];
   respostas: Array<string | null>;
   marcadas: boolean[];
+  /** Segundos gastos em cada questão (com fração; arredonda só na tela). */
   tempos: number[];
   atual: number;
   inicio: number;
+  /** Quando o aluno abriu a questão atual. Fica no estado (e não num ref) para o fechamento ser uma função pura. */
+  entrouEm: number;
 };
+
+/**
+ * Soma ao tempo da questão aberta o que passou desde `entrouEm` e recomeça a
+ * contar dali. Pura: o mesmo estado e o mesmo `agora` dão o mesmo resultado,
+ * então o Strict Mode pode repetir o atualizador sem perder segundos.
+ */
+function fecharTempo(simulado: Simulado, agora: number): Simulado {
+  const passou = Math.max(0, (agora - (simulado.entrouEm || agora)) / 1000);
+  const tempos = [...simulado.tempos];
+  tempos[simulado.atual] = (tempos[simulado.atual] || 0) + passou;
+  return { ...simulado, tempos, entrouEm: agora };
+}
+
+/** Tempo de prova até agora: o já somado mais a questão aberta. É o que o relógio mostra e o que o resultado usa. */
+function tempoDecorrido(simulado: Simulado, agora: number) {
+  return simulado.tempos.reduce((soma, t) => soma + (t || 0), 0) + Math.max(0, (agora - (simulado.entrouEm || agora)) / 1000);
+}
 
 export type FimSimulado = {
   id: string;
@@ -48,7 +68,9 @@ const chaveSimulado = (userId: string) => `minerva:simulado-enem:${userId}`;
 function lerSimulado(userId: string): Simulado | null {
   try {
     const bruto = JSON.parse(localStorage.getItem(chaveSimulado(userId)) || "null");
-    return bruto && Array.isArray(bruto.questoes) && bruto.questoes.length ? bruto : null;
+    if (!bruto || !Array.isArray(bruto.questoes) || !bruto.questoes.length) return null;
+    // Retomando: o tempo em que ficou fora da prova (pausado) não conta.
+    return { ...bruto, entrouEm: Date.now() };
   } catch {
     return null;
   }
@@ -92,9 +114,18 @@ export function SimuladoEnem({ userId, onSair, onTerminar }: { userId: string; o
   const [confirmarEntrega, setConfirmarEntrega] = useState(false);
   const [fim, setFim] = useState<FimSimulado | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const entrouNaQuestao = useRef(Date.now());
+  // Último estado, para gravar o tempo da questão aberta quando a tela sai (pausar e sair).
+  const ultimoRef = useRef<Simulado | null>(simulado);
+  ultimoRef.current = simulado;
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      const ultimo = ultimoRef.current;
+      if (ultimo) localStorage.setItem(chaveSimulado(userId), JSON.stringify(fecharTempo(ultimo, Date.now())));
+    },
+    [userId],
+  );
   useEffect(() => {
     if (simulado) localStorage.setItem(chaveSimulado(userId), JSON.stringify(simulado));
     else localStorage.removeItem(chaveSimulado(userId));
@@ -105,21 +136,15 @@ export function SimuladoEnem({ userId, onSair, onTerminar }: { userId: string; o
     return () => window.clearInterval(timer);
   }, [simulado, fim]);
 
-  /** Soma ao tempo da questão aberta o que passou desde que o aluno chegou nela. */
-  const fecharTempo = (atual: Simulado): Simulado => {
-    const passou = Math.round((Date.now() - entrouNaQuestao.current) / 1000);
-    entrouNaQuestao.current = Date.now();
-    const tempos = [...atual.tempos];
-    tempos[atual.atual] = (tempos[atual.atual] || 0) + Math.max(0, passou);
-    return { ...atual, tempos };
-  };
-
-  const irPara = (indice: number) =>
+  const irPara = (indice: number) => {
+    const instante = Date.now();
     setSimulado((atual) => {
       if (!atual) return atual;
-      const fechado = fecharTempo(atual);
-      return { ...fechado, atual: Math.max(0, Math.min(atual.questoes.length - 1, indice)) };
+      const destino = Math.max(0, Math.min(atual.questoes.length - 1, indice));
+      if (destino === atual.atual) return atual;
+      return { ...fecharTempo(atual, instante), atual: destino };
     });
+  };
 
   const comecar = async () => {
     setErro("");
@@ -140,7 +165,7 @@ export function SimuladoEnem({ userId, onSair, onTerminar }: { userId: string; o
         questoes = (await buscar(area, quantidade, controller.signal)).slice(0, quantidade);
       }
       if (questoes.length < Math.min(10, quantidade)) throw new Error("O banco do ENEM devolveu poucas questões agora. Tente de novo em instantes.");
-      entrouNaQuestao.current = Date.now();
+      const agoraInicio = Date.now();
       setSimulado({
         id: `sim-${Date.now().toString(36)}`,
         area,
@@ -149,7 +174,8 @@ export function SimuladoEnem({ userId, onSair, onTerminar }: { userId: string; o
         marcadas: questoes.map(() => false),
         tempos: questoes.map(() => 0),
         atual: 0,
-        inicio: Date.now(),
+        inicio: agoraInicio,
+        entrouEm: agoraInicio,
       });
       mineSays("Relógio correndo! Questão difícil? Marca e pula. ⏱️", "happy");
     } catch (error) {
@@ -161,7 +187,7 @@ export function SimuladoEnem({ userId, onSair, onTerminar }: { userId: string; o
 
   const entregar = () => {
     if (!simulado) return;
-    const fechado = fecharTempo(simulado);
+    const fechado = fecharTempo(simulado, Date.now());
     const diagnostico = diagnosticoSimulado(fechado.questoes, fechado.respostas, fechado.tempos);
     const titulo = `Simulado ENEM · ${simulado.area === "misto" ? "todas as áreas" : AREAS_SIMULADO[simulado.area]}`;
     // Em branco só vira erro do caderno se ele fez pelo menos metade: simulado
@@ -176,6 +202,7 @@ export function SimuladoEnem({ userId, onSair, onTerminar }: { userId: string; o
       });
     const resultado: FimSimulado = { id: simulado.id, titulo, area: simulado.area, diagnostico, erros };
     setFim(resultado);
+    ultimoRef.current = null;
     setSimulado(null);
     setConfirmarEntrega(false);
     onTerminar(resultado);
@@ -233,7 +260,7 @@ export function SimuladoEnem({ userId, onSair, onTerminar }: { userId: string; o
 
   // ───────────── prova ─────────────
   const q = simulado.questoes[simulado.atual];
-  const decorrido = Math.round((agora - simulado.inicio) / 1000);
+  const decorrido = Math.round(tempoDecorrido(simulado, agora));
   const meta = simulado.questoes.length * RITMO_ENEM_SEGUNDOS;
   const respondidas = simulado.respostas.filter(Boolean).length;
   const marcada = simulado.respostas[simulado.atual];
