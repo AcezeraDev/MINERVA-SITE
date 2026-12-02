@@ -46,6 +46,7 @@ import { askMineTask } from "../mineTask";
 import { usePreset } from "../chat/presets";
 import "../cena3d/cena3d.css";
 import "./redacao.css";
+import { BancoRepertorios, EvolucaoCompetencias } from "./RedacaoExtras";
 import "./redacao-mural.css";
 
 type Rascunho = { temaId: string; temaLivre: string; titulo: string; texto: string };
@@ -410,6 +411,7 @@ export function RedacaoView({ data, user, update }: { data: ReturnType<typeof us
               ) : null}
             </div>
             <GuiaCompetencias />
+            <BancoRepertorios eixoInicial={rascunho.temaId === "livre" ? rascunho.temaLivre : temaLivre?.titulo || ""} compacto />
           </aside>
           {folha}
         </motion.div>
@@ -604,7 +606,9 @@ function Mural({
 
       <div className="rdm-rodape-grade">
         {historico.length ? <Historico historico={historico} guardadas={guardadas} onAbrir={onReabrir} /> : null}
+        {historico.length ? <EvolucaoCompetencias historico={historico} /> : null}
         <GuiaCompetencias />
+        <BancoRepertorios compacto />
       </div>
     </div>
   );
@@ -731,6 +735,7 @@ function Coletanea({ proposta, entregas, folha }: { proposta: PropostaRedacao; e
             <p>{realcarTema(proposta.enunciado, proposta.titulo)}</p>
           </motion.section>
           <Repertorio itens={proposta.repertorio} />
+          <BancoRepertorios eixoInicial={proposta.eixo} compacto />
           <p className="rdm-genero">
             <b>Gênero textual:</b> {proposta.genero}
           </p>

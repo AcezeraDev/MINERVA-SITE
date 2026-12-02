@@ -1,0 +1,396 @@
+/* Oficina de Código (dez/2026). */
+
+.ofi-page {
+  padding-bottom: 4rem;
+  color: rgb(var(--theme-text));
+}
+
+.ofi-grade {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 1020px) {
+  .ofi-grade {
+    grid-template-columns: 290px minmax(0, 1fr);
+  }
+
+  .ofi-lado {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.ofi-lado,
+.ofi-enunciado,
+.ofi-resultados,
+.ofi-dicas {
+  background: rgb(var(--panel));
+  border-radius: 1.25rem;
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line) / 0.6);
+  padding: 1rem 1.1rem;
+}
+
+.ofi-placar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.7rem;
+  font-size: 0.9rem;
+}
+
+.ofi-placar i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--pen));
+  transition: width 400ms ease;
+}
+
+.ofi-ling {
+  display: flex;
+  gap: 0.3rem;
+  margin: 0.9rem 0 0.4rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.ofi-ling button {
+  flex: 1;
+  white-space: nowrap;
+  padding: 0.35rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.ofi-ling button[aria-selected="true"] {
+  background: rgb(var(--pen));
+  color: rgb(var(--panel));
+}
+
+.ofi-nivel {
+  margin-top: 0.7rem;
+}
+
+.ofi-nivel-nome {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgb(var(--theme-muted));
+  margin-bottom: 0.2rem;
+}
+
+.ofi-nivel button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.7rem;
+  text-align: left;
+  font-size: 0.88rem;
+}
+
+.ofi-nivel button:hover {
+  background: rgb(var(--panel-2));
+}
+
+.ofi-nivel button[aria-current] {
+  background: rgb(var(--hl-yellow) / 0.45);
+  box-shadow: inset 3px 0 0 rgb(var(--pen));
+  font-weight: 800;
+}
+
+.ofi-nivel small {
+  font-size: 0.7rem;
+  color: rgb(var(--theme-muted));
+}
+
+.ofi-ok {
+  color: #059669;
+}
+
+.ofi-principal {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.ofi-tag {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgb(var(--theme-muted));
+}
+
+.ofi-feito {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: rgb(var(--hl-mint) / 0.6);
+  color: rgb(var(--theme-text));
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.ofi-enunciado h2 {
+  font-size: 1.5rem;
+  font-weight: 900;
+  margin: 0.2rem 0 0.4rem;
+}
+
+.ofi-exemplo {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.ofi-nota {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: rgb(var(--theme-muted));
+}
+
+.ofi-trabalho {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1200px) {
+  .ofi-trabalho.is-html {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.ofi-editor,
+.ofi-previa {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #11151c;
+  box-shadow: var(--card-shadow);
+}
+
+.ofi-editor-topo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.8rem;
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+  background: #1b212b;
+}
+
+.ofi-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.ofi-mini:hover {
+  color: #fff;
+}
+
+.ofi-page .ofi-trabalho .ofi-editor textarea {
+  /* mais específico que o .theme-light ... textarea do index.css, que pintaria o código de preto */
+  min-height: 18rem;
+  width: 100%;
+  resize: vertical;
+  padding: 0.9rem 1rem;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  tab-size: 4;
+  white-space: pre;
+  caret-color: #fbbf24;
+}
+
+.ofi-page .ofi-trabalho .ofi-editor textarea:focus-visible {
+  box-shadow: inset 0 0 0 2px rgb(var(--pen));
+}
+
+.ofi-previa iframe {
+  width: 100%;
+  min-height: 18rem;
+  border: 0;
+  background: #fff;
+}
+
+.ofi-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ofi-rodar,
+.ofi-sec {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.ofi-rodar {
+  background: rgb(var(--pen));
+  color: rgb(var(--panel));
+  box-shadow: var(--card-shadow);
+}
+
+.ofi-rodar kbd {
+  font-size: 0.68rem;
+  opacity: 0.75;
+  font-family: "DM Mono", ui-monospace, monospace;
+}
+
+.ofi-sec {
+  background: rgb(var(--panel));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.ofi-sec:disabled,
+.ofi-rodar:disabled {
+  opacity: 0.6;
+}
+
+.ofi-xp {
+  font-size: 0.78rem;
+  color: rgb(var(--theme-muted));
+}
+
+.ofi-status {
+  font-size: 0.85rem;
+  color: rgb(var(--theme-muted));
+}
+
+.ofi-dicas {
+  display: grid;
+  gap: 0.45rem;
+  background: rgb(var(--hl-yellow) / 0.25);
+}
+
+.ofi-dicas p {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.ofi-dicas svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.ofi-dica-mine {
+  padding-top: 0.45rem;
+  border-top: 1px dashed rgb(var(--rule));
+}
+
+.ofi-resumo {
+  font-weight: 900;
+  font-size: 1.05rem;
+  margin-bottom: 0.6rem;
+  color: rgb(var(--margin-line));
+}
+
+.ofi-resumo.is-ok {
+  color: #059669;
+}
+
+.ofi-resultados ul {
+  display: grid;
+  gap: 0.45rem;
+  margin-bottom: 0.8rem;
+}
+
+.ofi-resultados li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.8rem;
+  background: rgb(var(--sheet));
+  font-size: 0.88rem;
+}
+
+.ofi-icone {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  color: #fff;
+}
+
+.is-ok .ofi-icone {
+  background: #059669;
+}
+
+.is-falha .ofi-icone {
+  background: rgb(var(--margin-line));
+}
+
+.ofi-comparar {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+@media (min-width: 720px) {
+  .ofi-comparar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .ofi-comparar > p {
+    grid-column: 1 / -1;
+  }
+}
+
+.ofi-comparar small {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgb(var(--theme-muted));
+}
+
+.ofi-comparar pre {
+  margin-top: 0.15rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.6rem;
+  background: rgb(var(--panel));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 10rem;
+  overflow: auto;
+}

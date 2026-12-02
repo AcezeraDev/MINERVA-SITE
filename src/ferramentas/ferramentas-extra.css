@@ -1,0 +1,620 @@
+/* Aba Ferramentas: gráficos, fórmulas e conversor (dez/2026). */
+
+.graf,
+.form-vivo,
+.conv {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 1020px) {
+  .graf { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); }
+  .form-vivo { grid-template-columns: minmax(0, 320px) minmax(0, 1fr); }
+  .conv { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+}
+
+.graf-lado,
+.graf-principal {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.graf-cartao {
+  background: rgb(var(--panel));
+  border-radius: 1.25rem;
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line) / 0.6);
+  padding: 1rem 1.1rem;
+  min-width: 0;
+}
+
+.graf-cartao h3 {
+  font-weight: 900;
+  margin-bottom: 0.6rem;
+}
+
+.graf-lista {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.graf-lista li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.graf-bolinha {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 999px;
+}
+
+.graf-campo {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.75rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font-family: "DM Mono", ui-monospace, monospace;
+}
+
+.graf-campo span {
+  flex: none;
+  white-space: nowrap;
+  color: rgb(var(--theme-muted));
+}
+
+.graf-campo input,
+.form-entrada input,
+.form-busca input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  outline: none;
+  font: inherit;
+}
+
+.graf-erro,
+.form-erro {
+  grid-column: 2 / -1;
+  color: rgb(var(--margin-line));
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.graf-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.graf-botao,
+.graf-mine {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  background: rgb(var(--panel-2));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.graf-mine {
+  margin-top: 0.75rem;
+  background: rgb(var(--pen) / 0.1);
+  color: rgb(var(--pen));
+  box-shadow: inset 0 0 0 1px rgb(var(--pen) / 0.35);
+}
+
+.graf-icone {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  color: rgb(var(--theme-muted));
+}
+
+.graf-icone:hover {
+  background: rgb(var(--panel-2));
+  color: rgb(var(--theme-text));
+}
+
+.graf-exemplos,
+.form-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.8rem;
+}
+
+.graf-exemplos button,
+.form-filtros button,
+.form-alvo button {
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.graf-exemplos button {
+  font-family: "DM Mono", ui-monospace, monospace;
+}
+
+.form-filtros button[aria-pressed="true"],
+.form-alvo button[aria-pressed="true"] {
+  background: rgb(var(--hl-yellow) / 0.7);
+  box-shadow: inset 0 0 0 2px rgb(var(--pen));
+  font-weight: 800;
+}
+
+.graf-nota {
+  margin-top: 0.7rem;
+  font-size: 0.78rem;
+  color: rgb(var(--theme-muted));
+}
+
+.graf-analise {
+  border-left: 5px solid rgb(var(--pen));
+}
+
+.graf-analise h3 {
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.graf-analise dl {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.88rem;
+}
+
+.graf-analise dt {
+  font-weight: 800;
+  color: rgb(var(--theme-muted));
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 0.35rem;
+}
+
+.graf-quadro {
+  position: relative;
+  background: rgb(var(--panel));
+  border-radius: 1.25rem;
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line) / 0.6);
+  padding: 0.75rem;
+}
+
+.graf-quadro svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.9rem;
+  background: rgb(var(--sheet));
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.graf-quadro svg:active {
+  cursor: grabbing;
+}
+
+.graf-zoom {
+  position: absolute;
+  top: 1.2rem;
+  right: 1.2rem;
+  display: grid;
+  gap: 0.3rem;
+  z-index: 1;
+}
+
+.graf-zoom button {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.7rem;
+  font-size: 1.2rem;
+  font-weight: 900;
+  background: rgb(var(--panel));
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line));
+}
+
+.graf-grade {
+  stroke: rgb(var(--rule) / 0.55);
+  stroke-width: 1;
+}
+
+.graf-eixo {
+  stroke: rgb(var(--theme-text) / 0.65);
+  stroke-width: 1.6;
+}
+
+.graf-num {
+  font-size: 11px;
+  fill: rgb(var(--theme-muted));
+  font-family: "DM Mono", ui-monospace, monospace;
+}
+
+.graf-curva {
+  fill: none;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.graf-marca {
+  fill: rgb(var(--panel));
+  stroke-width: 2.4;
+}
+
+.graf-marca--extremo {
+  stroke: rgb(var(--panel));
+}
+
+.graf-cursor {
+  stroke: rgb(var(--panel));
+  stroke-width: 2.5;
+}
+
+.graf-leitura {
+  margin-top: 0.5rem;
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.graf-tabela-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.graf-tabela-topo h3 {
+  margin: 0 auto 0 0;
+}
+
+.graf-tabela-topo label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: rgb(var(--theme-muted));
+}
+
+.graf-tabela-topo input {
+  width: 3.5rem;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  color: rgb(var(--theme-text));
+  font: inherit;
+}
+
+.graf-tabela-rolo {
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.graf-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.graf-tabela th,
+.graf-tabela td {
+  padding: 0.3rem 0.6rem;
+  text-align: right;
+  border-bottom: 1px solid rgb(var(--rule) / 0.5);
+  white-space: nowrap;
+}
+
+.graf-tabela thead th {
+  position: sticky;
+  top: 0;
+  background: rgb(var(--panel));
+}
+
+/* fórmulas */
+
+.form-busca {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.8rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.form-lista ul {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.8rem;
+  max-height: 34rem;
+  overflow: auto;
+}
+
+.form-lista li button {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  gap: 0.1rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.8rem;
+}
+
+.form-lista li button:hover {
+  background: rgb(var(--panel-2));
+}
+
+.form-lista li button[aria-current] {
+  background: rgb(var(--hl-yellow) / 0.45);
+  box-shadow: inset 3px 0 0 rgb(var(--pen));
+}
+
+.form-lista small,
+.form-materia {
+  font-size: 0.75rem;
+  color: rgb(var(--theme-muted));
+}
+
+.form-lista code {
+  font-size: 0.8rem;
+}
+
+.form-vazio {
+  padding: 0.6rem;
+  color: rgb(var(--theme-muted));
+  font-size: 0.85rem;
+}
+
+.form-aberta h3 {
+  font-size: 1.5rem;
+  margin: 0.1rem 0 0.2rem;
+}
+
+.form-equacao {
+  font-family: "Kalam", "Patrick Hand", cursive;
+  font-size: 2rem;
+  color: rgb(var(--pen));
+  margin-bottom: 0.8rem;
+}
+
+.form-alvo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  border: 0;
+  padding: 0;
+  margin: 0 0 0.9rem;
+}
+
+.form-alvo legend {
+  font-weight: 800;
+  font-size: 0.85rem;
+  margin-bottom: 0.35rem;
+}
+
+.form-campos {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+}
+
+.form-campos label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.form-campos code {
+  font-size: 0.75rem;
+  color: rgb(var(--theme-muted));
+}
+
+.form-entrada {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.75rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.form-entrada em {
+  font-style: normal;
+  font-size: 0.78rem;
+  color: rgb(var(--theme-muted));
+  white-space: nowrap;
+}
+
+.form-resultado {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 1rem;
+  background: rgb(var(--sheet));
+}
+
+.form-passos {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.form-passos li {
+  display: grid;
+}
+
+.form-passos small {
+  font-size: 0.72rem;
+  color: rgb(var(--theme-muted));
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.form-passos code {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.form-passos strong {
+  font-size: 1.35rem;
+  background: linear-gradient(transparent 55%, rgb(var(--hl-mint) / 0.7) 55%);
+  justify-self: start;
+}
+
+.form-espera {
+  color: rgb(var(--theme-muted));
+  font-size: 0.9rem;
+}
+
+.form-dica {
+  margin-top: 0.8rem;
+  font-size: 0.88rem;
+}
+
+/* conversor */
+
+.conv-linha {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 1rem;
+  align-items: end;
+}
+
+@media (min-width: 640px) {
+  .conv-linha {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+}
+
+.conv-linha label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.conv-linha input,
+.conv-linha select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: rgb(var(--sheet));
+  color: rgb(var(--theme-text));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.conv-linha select option {
+  background: rgb(var(--panel));
+  color: rgb(var(--theme-text));
+}
+
+.conv-resultado {
+  margin-top: 1rem;
+  font-size: 1.25rem;
+}
+
+.conv-resultado strong {
+  background: linear-gradient(transparent 55%, rgb(var(--hl-mint) / 0.7) 55%);
+}
+
+.conv-todas {
+  margin-top: 0.8rem;
+}
+
+.conv-todas summary {
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.88rem;
+}
+
+.conv-todas ul,
+.conv-constantes {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.5rem;
+}
+
+.conv-todas li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px dashed rgb(var(--rule) / 0.6);
+  font-size: 0.88rem;
+}
+
+.conv-constantes li {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px dashed rgb(var(--rule) / 0.6);
+}
+
+.conv-constantes strong {
+  display: block;
+  font-size: 0.88rem;
+}
+
+.conv-constantes small {
+  font-size: 0.78rem;
+  color: rgb(var(--theme-muted));
+}
+
+.conv-simbolo {
+  font-family: "Kalam", "Patrick Hand", cursive;
+  font-size: 1.3rem;
+  color: rgb(var(--pen));
+  text-align: center;
+}
+
+/* No celular as 5 ferramentas viram uma fileira rolável (empilhadas comiam a tela). */
+@media (max-width: 640px) {
+  .ferr-abas {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 0.35rem;
+    margin-inline: -0.25rem;
+    padding-inline: 0.25rem;
+  }
+
+  .ferr-aba {
+    flex: none;
+    scroll-snap-align: start;
+  }
+
+  .ferr-aba small {
+    display: none;
+  }
+}

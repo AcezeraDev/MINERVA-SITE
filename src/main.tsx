@@ -24,6 +24,7 @@ import {
   Circle,
   ClipboardCheck,
   Code2,
+  Milestone,
   ExternalLink,
   Eye,
   EyeOff,
@@ -263,6 +264,7 @@ import { setTaskDone, type TaskKind, type TaskPriority, type TaskRepeat } from "
 import { AdminSkeleton } from "./admin/AdminSkeleton";
 import { focusRemainingOf, readFocusState, writeFocusState, type FocusState } from "./foco/focus-store";
 import { FocusWidget } from "./foco/FocusWidget";
+import { SonsAmbiente } from "./foco/SonsAmbiente";
 import { FocusQuickStart } from "./foco/FocusQuickStart";
 import { mineHeaders } from "./mineAuth";
 import { BlocoAcoesContext, QuizResultadoContext, type BlocoAcoes } from "./chat/blocos/Blocos";
@@ -281,6 +283,9 @@ const IdiomasView = React.lazy(() => import("./idiomas/IdiomasView").then((m) =>
 const RedacaoView = React.lazy(() => import("./redacao/RedacaoView").then((m) => ({ default: m.RedacaoView })));
 const AtividadesView = React.lazy(() => import("./atividades/AtividadesView").then((m) => ({ default: m.AtividadesView })));
 const SalaView = React.lazy(() => import("./sala/SalaView").then((m) => ({ default: m.SalaView })));
+const OficinaView = React.lazy(() => import("./oficina/OficinaView").then((m) => ({ default: m.OficinaView })));
+const TrilhaView = React.lazy(() => import("./trilha/TrilhaView").then((m) => ({ default: m.TrilhaView })));
+const TurmasView = React.lazy(() => import("./turmas/TurmasView").then((m) => ({ default: m.TurmasView })));
 const CuboView = React.lazy(() => import("./cubo/CuboView").then((m) => ({ default: m.CuboView })));
 const FerramentasView = React.lazy(() => import("./ferramentas/FerramentasView").then((m) => ({ default: m.FerramentasView })));
 const VideosView = React.lazy(() => import("./videos/VideosView").then((m) => ({ default: m.VideosView })));
@@ -465,6 +470,9 @@ type View =
   | "games"
   | "cubo"
   | "ferramentas"
+  | "oficina"
+  | "trilha"
+  | "turmas"
   | "sala"
   | "atelie"
   | "idiomas"
@@ -988,6 +996,9 @@ const navItems: Array<{ view: View; label: string; icon: LucideIcon }> = [
   { view: "games", label: "Games com a Mine", icon: Gamepad2 },
   { view: "cubo", label: "Cubo Mágico", icon: Box },
   { view: "ferramentas", label: "Ferramentas", icon: Calculator },
+  { view: "oficina", label: "Oficina de Código", icon: Code2 },
+  { view: "trilha", label: "Trilha ENEM", icon: Milestone },
+  { view: "turmas", label: "Turmas", icon: GraduationCap },
   { view: "sala", label: "Sala de estudo", icon: Headphones },
   { view: "atelie", label: "Ateliê da Mine", icon: Palette },
   { view: "idiomas", label: "Idiomas com a Mine", icon: Languages },
@@ -1011,10 +1022,10 @@ const navItems: Array<{ view: View; label: string; icon: LucideIcon }> = [
 export type NavArea = "materias" | "estudar" | "praticar" | "jogar" | "organizar" | "turma";
 const navGroups: Array<{ id: NavArea; label: string; hint: string; icon: LucideIcon; views: View[] }> = [
   { id: "estudar", label: "Estudar", hint: "Mine, vídeos, leitura, laboratório, ferramentas", icon: BookOpen, views: ["mine", "videos", "leitura", "laboratorio", "ferramentas", "idiomas", "search"] },
-  { id: "praticar", label: "Praticar", hint: "Atividades, provas, redação, duelo", icon: ClipboardCheck, views: ["atividades", "provas", "redacao", "duelo"] },
+  { id: "praticar", label: "Praticar", hint: "Trilha ENEM, atividades, provas, redação, código, duelo", icon: ClipboardCheck, views: ["trilha", "atividades", "provas", "redacao", "oficina", "duelo"] },
   { id: "jogar", label: "Jogar", hint: "Games, cubo mágico, ateliê", icon: Gamepad2, views: ["games", "cubo", "atelie"] },
   { id: "organizar", label: "Organizar", hint: "Agenda, foco, plano, progresso", icon: CalendarDays, views: ["agenda", "plan", "progress", "foco"] },
-  { id: "turma", label: "Turma", hint: "Sala, ranking, comentários", icon: Headphones, views: ["sala", "ranking", "comments", "suggestions"] },
+  { id: "turma", label: "Turma", hint: "Turmas, sala, ranking, comentários", icon: Headphones, views: ["turmas", "sala", "ranking", "comments", "suggestions"] },
 ];
 const accountViews: View[] = ["perfil", "como-usar", "about", "admin"];
 
@@ -3126,6 +3137,9 @@ function App() {
     if (route.view === "laboratorio") return <React.Suspense fallback={<PageLoading />}><LaboratorioView data={userData} user={user} update={update} /></React.Suspense>;
     if (route.view === "sala") return <React.Suspense fallback={<PageLoading />}><SalaView user={user} codigoRota={route.id} /></React.Suspense>;
     if (route.view === "cubo") return <React.Suspense fallback={<PageLoading />}><CuboView user={user} /></React.Suspense>;
+    if (route.view === "oficina") return <React.Suspense fallback={<PageLoading />}><OficinaView data={userData} user={user} update={update} /></React.Suspense>;
+    if (route.view === "trilha") return <React.Suspense fallback={<PageLoading />}><TrilhaView user={user} askMine={(text) => askMineInChat(text)} /></React.Suspense>;
+    if (route.view === "turmas") return <React.Suspense fallback={<PageLoading />}><TurmasView data={userData} user={user} codigoRota={route.id} /></React.Suspense>;
     if (route.view === "ferramentas") return <React.Suspense fallback={<PageLoading />}><FerramentasView userId={user.id} aba={route.id} askMine={(text) => askMineInChat(text)} /></React.Suspense>;
     if (route.view === "duelo") return <React.Suspense fallback={<PageLoading />}><DueloView data={userData} user={user} update={update} /></React.Suspense>;
     if (route.view === "provas") return <React.Suspense fallback={<PageLoading />}><ProvasView data={userData} user={user} update={update} /></React.Suspense>;
@@ -5125,6 +5139,12 @@ function FocusView({
                   })}
                 </div>
               ) : null}
+            </GlassCard>
+          </Reveal>
+
+          <Reveal delay={0.14} direction="left">
+            <GlassCard>
+              <SonsAmbiente />
             </GlassCard>
           </Reveal>
 
@@ -10989,7 +11009,7 @@ function applyAssistantActions(data: AppData, userId: string, actions: Assistant
     }
 
     if (action.type === "navigate") {
-      const allowed: View[] = ["home", "agenda", "atividades", "provas", "redacao", "leitura", "laboratorio", "ferramentas", "foco", "duelo", "progress", "ranking", "mine", "games", "cubo", "sala", "atelie", "idiomas", "videos", "search", "plan", "comments", "suggestions", "about", "perfil"];
+      const allowed: View[] = ["home", "agenda", "atividades", "provas", "redacao", "leitura", "laboratorio", "ferramentas", "oficina", "trilha", "turmas", "foco", "duelo", "progress", "ranking", "mine", "games", "cubo", "sala", "atelie", "idiomas", "videos", "search", "plan", "comments", "suggestions", "about", "perfil"];
       if (action.view === "subject") {
         const subject = findSubject(next.subjects.filter((item) => item.userId === userId), action);
         if (subject) route = { view: "subject", id: subject.id };

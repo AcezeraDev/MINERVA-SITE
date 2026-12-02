@@ -41,6 +41,20 @@ import {
   vistaSala,
 } from "./shared/sala.mjs";
 import { verificacaoParaMine } from "./shared/sala-contas.mjs";
+import {
+  apagarMissao,
+  codigoTurmaValido,
+  compartilharDificuldades,
+  criarTurma,
+  entrarNaTurma,
+  marcarMissao,
+  novoCodigoTurma,
+  participa,
+  postarMissao,
+  resumoTurma,
+  sairDaTurma,
+  vistaTurma,
+} from "./shared/turmas.mjs";
 import { runMineRequest } from "./mine/router.mjs";
 import { pageForPanel } from "./mine/page-reader.mjs";
 import { questoesEnem } from "./mine/tools.mjs";
@@ -1891,6 +1905,158 @@ async function mineNaSala(codigo, pedido, foco = null) {
   });
 }
 
+/* ------------------------------------------------------------------------
+ * Turmas / Modo Professor (aba #/turmas, dez/2026).
+ *
+ * Uma tabela própria (como a Sala): cada turma é uma linha JSONB com alunos,
+ * missões e o mapa de dificuldades que cada aluno escolheu compartilhar.
+ * Turma não expira sozinha (é do ano letivo). Regras em shared/turmas.mjs.
+ * ------------------------------------------------------------------------ */
+const TURMAS_DIARIAS = 5;
+const TURMAS_POR_PESSOA = 20;
+const turmasLocais = new Map();
+let turmasProntas = false;
+
+async function prepararTurmas() {
+  if (!pool || turmasProntas) return;
+  await ensurePostgres();
+  await pool.query(`
+    create table if not exists minerva_turmas (
+      codigo text primary key,
+      dados jsonb not null,
+      atualizado timestamptz not null default now()
+    );
+  `);
+  turmasProntas = true;
+}
+
+async function mudarTurma(codigo, mutador) {
+  if (pool) {
+    await prepararTurmas();
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const linha = await client.query(`select dados from minerva_turmas where codigo = $1 for update`, [codigo]);
+      if (!linha.rows[0]) {
+        await client.query("rollback");
+        return null;
+      }
+      const estado = linha.rows[0].dados;
+      const saida = await mutador(estado);
+      if (saida?.ok !== false) await client.query(`update minerva_turmas set dados = $2::jsonb, atualizado = now() where codigo = $1`, [codigo, JSON.stringify(estado)]);
+      await client.query("commit");
+      return { estado, saida };
+    } catch (error) {
+      await client.query("rollback").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  const estado = turmasLocais.get(codigo);
+  if (!estado) return null;
+  return { estado, saida: await mutador(estado) };
+}
+
+async function lerTurma(codigo) {
+  if (pool) {
+    await prepararTurmas();
+    const r = await pool.query(`select dados from minerva_turmas where codigo = $1`, [codigo]);
+    return r.rows[0]?.dados || null;
+  }
+  return turmasLocais.get(codigo) || null;
+}
+
+async function guardarNovaTurma(estado) {
+  if (pool) {
+    await prepararTurmas();
+    const feito = await pool.query(`insert into minerva_turmas (codigo, dados) values ($1, $2::jsonb) on conflict (codigo) do nothing returning codigo`, [estado.codigo, JSON.stringify(estado)]);
+    return feito.rowCount > 0;
+  }
+  if (turmasLocais.has(estado.codigo)) return false;
+  turmasLocais.set(estado.codigo, estado);
+  return true;
+}
+
+async function turmasDe(userId) {
+  if (pool) {
+    await prepararTurmas();
+    const r = await pool.query(
+      `select dados from minerva_turmas where dados->>'professorId' = $1 or dados->'alunos' @> $2::jsonb order by atualizado desc limit $3`,
+      [userId, JSON.stringify([{ id: userId }]), TURMAS_POR_PESSOA * 2],
+    );
+    return r.rows.map((row) => row.dados);
+  }
+  return [...turmasLocais.values()].filter((turma) => participa(turma, userId));
+}
+
+async function handleTurmas(req, res) {
+  const session = await requireSession(req, res);
+  if (!session) return;
+  const body = await readJson(req).catch(() => ({}));
+  const acao = String(body.acao || "");
+  const agora = Date.now();
+  const euId = session.userId;
+  const quemSou = async () => {
+    const store = await readStore();
+    const user = store.data.users.find((item) => item.id === euId);
+    return user ? { id: user.id, nome: publicName(user) } : null;
+  };
+
+  if (acao === "minhas") {
+    const lista = await turmasDe(euId);
+    return sendJson(req, res, 200, { turmas: lista.map((turma) => resumoTurma(turma, euId)) });
+  }
+
+  if (acao === "criar") {
+    const eu = await quemSou();
+    if (!eu) return sendError(req, res, 401, "Conta não encontrada. Entre novamente.");
+    const minhas = await turmasDe(euId);
+    if (minhas.filter((turma) => turma.professorId === euId).length >= TURMAS_POR_PESSOA) return sendError(req, res, 409, `Você já tem ${TURMAS_POR_PESSOA} turmas.`);
+    if ((await takeQuota(euId, "turma", TURMAS_DIARIAS)) === null) {
+      return sendJson(req, res, 429, { error: `Você já criou ${TURMAS_DIARIAS} turmas hoje. Volte amanhã!`, code: "quota" });
+    }
+    for (let tentativa = 0; tentativa < 6; tentativa += 1) {
+      const estado = criarTurma({ codigo: novoCodigoTurma(), nome: body.nome, professor: eu, agora });
+      if (await guardarNovaTurma(estado)) return sendJson(req, res, 200, { turma: vistaTurma(estado, euId) });
+    }
+    return sendError(req, res, 500, "Não deu para criar a turma agora. Tente de novo.");
+  }
+
+  const codigo = String(body.codigo || "").trim().toUpperCase();
+  if (!codigoTurmaValido(codigo)) return sendError(req, res, 400, "Código de turma inválido. São 6 letras e números.");
+
+  if (acao === "entrar") {
+    const eu = await quemSou();
+    if (!eu) return sendError(req, res, 401, "Conta não encontrada. Entre novamente.");
+    const feito = await mudarTurma(codigo, (turma) => entrarNaTurma(turma, eu, agora));
+    if (!feito) return sendError(req, res, 404, "Turma não encontrada. Confira o código com o professor.");
+    if (!feito.saida.ok) return sendError(req, res, 409, feito.saida.erro);
+    return sendJson(req, res, 200, { turma: vistaTurma(feito.estado, euId) });
+  }
+
+  const turma = await lerTurma(codigo);
+  if (!turma) return sendError(req, res, 404, "Essa turma não existe mais.");
+  if (!participa(turma, euId)) return sendError(req, res, 403, "Você não está nesta turma.");
+
+  if (acao === "ver") return sendJson(req, res, 200, { turma: vistaTurma(turma, euId) });
+
+  const mutacoes = {
+    postar: (t) => postarMissao(t, euId, body.missao, { id: `m${agora.toString(36)}${Math.random().toString(36).slice(2, 6)}`, agora }),
+    apagar: (t) => apagarMissao(t, euId, String(body.missaoId || "")),
+    marcar: (t) => marcarMissao(t, euId, String(body.missaoId || ""), Boolean(body.feita)),
+    dificuldades: (t) => compartilharDificuldades(t, euId, body.assuntos, agora),
+    sair: (t) => (t.professorId === euId ? { ok: false, erro: "O professor não sai da própria turma." } : sairDaTurma(t, euId)),
+    remover: (t) => (t.professorId === euId ? sairDaTurma(t, String(body.alunoId || "")) : { ok: false, erro: "Só o professor remove alunos." }),
+  };
+  const mutar = mutacoes[acao];
+  if (!mutar) return sendError(req, res, 400, "Ação desconhecida.");
+  const feito = await mudarTurma(codigo, mutar);
+  if (!feito) return sendError(req, res, 404, "Essa turma não existe mais.");
+  if (feito.saida?.ok === false) return sendError(req, res, 403, feito.saida.erro || "Não deu para fazer isso.");
+  return sendJson(req, res, 200, { turma: acao === "sair" ? null : vistaTurma(feito.estado, euId) });
+}
+
 async function handleSala(req, res) {
   const session = await requireSession(req, res);
   if (!session) return;
@@ -2389,7 +2555,9 @@ export async function handleDataRequest(req, res) {
       const body = await readJson(req);
       const tema = typeof body.tema === "string" ? body.tema.slice(0, 120) : "";
       try {
-        const result = await questoesEnem({ disciplina: body.disciplina, tema, quantidade: Number(body.quantidade) || 5 }, { max: 5, imagens: true });
+        // Simulado cronometrado da aba Provas pede até 30 de uma vez.
+        const max = body.simulado ? 30 : 5;
+        const result = await questoesEnem({ disciplina: body.disciplina, tema, ano: body.ano, quantidade: Number(body.quantidade) || 5 }, { max, imagens: true });
         sendJson(req, res, 200, result);
       } catch {
         sendError(req, res, 502, "Não consegui buscar questões do ENEM agora.");
@@ -2503,6 +2671,11 @@ export async function handleDataRequest(req, res) {
 
     if (url.pathname === "/api/sala" && req.method === "POST") {
       await handleSala(req, res);
+      return true;
+    }
+
+    if (url.pathname === "/api/turmas" && req.method === "POST") {
+      await handleTurmas(req, res);
       return true;
     }
 

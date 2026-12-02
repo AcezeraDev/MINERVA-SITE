@@ -1,0 +1,28 @@
+export type Nivel = "iniciante" | "intermediario" | "avancado";
+export type LinguagemOficina = "python" | "javascript" | "html";
+export type TesteES = { entrada: string[]; saida: string };
+export type TesteFuncao = { args: unknown[]; esperado: unknown };
+export type Checagem = { descricao: string; js: string };
+export type Desafio = {
+  id: string;
+  linguagem: LinguagemOficina;
+  nivel: Nivel;
+  titulo: string;
+  enunciado: string;
+  exemplo: string;
+  inicial: string;
+  dicas: string[];
+  funcao?: string;
+  testes?: Array<TesteES | TesteFuncao>;
+  checagens?: Checagem[];
+};
+export const NIVEIS: Array<{ id: Nivel; nome: string }>;
+export const LINGUAGENS: Array<{ id: LinguagemOficina; nome: string }>;
+export const DESAFIOS: Desafio[];
+export function normalizarSaida(texto: string): string;
+export function saidaConfere(obtida: string, esperada: string): boolean;
+export function valoresIguais(a: unknown, b: unknown): boolean;
+export function codigoTesteJs(codigo: string, funcao: string, args: unknown[]): string;
+export const MARCADOR_RETORNO: string;
+export function paginaComChecagens(html: string, checagens: Checagem[], token: string): string;
+export function desafiosDe(linguagem?: string, nivel?: string): Desafio[];

@@ -56,6 +56,15 @@ export const dueloXpMax = 30;
 export const duelosPorDia = 6;
 export const videoXpMax = 25;
 export const videosPorDia = 4;
+/** Oficina de Código (dez/2026): desafio resolvido pela primeira vez, pelo nível. */
+export const codigoXpMax = 25;
+export const codigosPorDia = 8;
+
+/** Desafio da Oficina de Código: 10 (iniciante), 18 (intermediário) ou 25 (avançado); menos 3 por dica usada, mínimo 5. */
+export function codigoXp(nivel, dicas = 0) {
+  const base = nivel === "avancado" ? 25 : nivel === "intermediario" ? 18 : 10;
+  return Math.max(5, Math.min(codigoXpMax, base - Math.max(0, Math.floor(Number(dicas) || 0)) * 3));
+}
 
 /** Desafio do Laboratório cumprido: 10 XP fixos. */
 export function labXp() {
@@ -138,6 +147,7 @@ export const xpActions = [
   [`Terminar uma leitura e responder as perguntas (até ${leiturasPorDia} por dia)`, leituraXpMax],
   [`Vencer um duelo (até ${duelosPorDia} duelos por dia)`, dueloXpMax],
   [`Estudar uma videoaula e responder o quiz (até ${videosPorDia} por dia)`, videoXpMax],
+  [`Resolver um desafio da Oficina de Código (pelo nível, até ${codigosPorDia} por dia)`, codigoXpMax],
 ];
 
 export const levelTitles = [
@@ -287,6 +297,8 @@ export function gamificationStats(scope, now = Date.now()) {
     dueloXp: cappedKindXp(sessions, "Duelo", dueloXpMax, duelosPorDia),
     videos: sessions.filter((item) => item.kind === "Videoaula").length,
     videoXp: cappedKindXp(sessions, "Videoaula", videoXpMax, videosPorDia),
+    codigos: sessions.filter((item) => item.kind === "Código").length,
+    codigoXp: cappedKindXp(sessions, "Código", codigoXpMax, codigosPorDia),
     mineMessages: list(scope?.chats).filter((item) => item.role === "user").length,
     cardReviews: flashcards.reduce((sum, card) => sum + (Number(card.reps) || 0), 0),
     mastered: flashcards.filter((card) => (Number(card.level) || 0) >= 4).length,
@@ -315,6 +327,7 @@ export function totalXp(stats) {
     (Number(stats.leituraXp) || 0) +
     (Number(stats.dueloXp) || 0) +
     (Number(stats.videoXp) || 0) +
+    (Number(stats.codigoXp) || 0) +
     stats.mineMessages * xpPerAction.mineMessage +
     stats.cardReviews * xpPerAction.cardReview +
     (Number(stats.drawings) || 0) * xpPerAction.drawing;
@@ -367,6 +380,7 @@ export function xpSince(scope, since) {
     cappedKindXp(sessions, "Leitura", leituraXpMax, leiturasPorDia, from) +
     cappedKindXp(sessions, "Duelo", dueloXpMax, duelosPorDia, from) +
     cappedKindXp(sessions, "Videoaula", videoXpMax, videosPorDia, from) +
+    cappedKindXp(sessions, "Código", codigoXpMax, codigosPorDia, from) +
     list(scope?.chats).filter((item) => item.role === "user" && after(item.createdAt)).length * xpPerAction.mineMessage +
     list(scope?.flashcards).filter((item) => after(item.lastReviewedAt)).length * xpPerAction.cardReview +
     countedDrawings(sessions, from) * xpPerAction.drawing

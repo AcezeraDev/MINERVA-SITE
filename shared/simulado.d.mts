@@ -1,0 +1,34 @@
+import type { QuizQuestion } from "./study-parsers.mjs";
+export const AREAS_SIMULADO: Record<string, string>;
+export const TAMANHOS_SIMULADO: number[];
+export const RITMO_ENEM_SEGUNDOS: number;
+export type QuestaoEnem = {
+  titulo?: string;
+  ano?: number;
+  texto_base?: string;
+  figuras?: string[];
+  comando?: string;
+  alternativas: Array<{ letra: string; texto: string; imagem?: string }>;
+  gabarito: string;
+  fonte?: string;
+  area?: string;
+};
+export function semFiguras(texto: string): string;
+export function enemParaQuiz(questao: QuestaoEnem): QuizQuestion;
+export function letraDe(indice: number): string;
+export type DiagnosticoArea = { area: string; nome: string; acertos: number; total: number; tempo: number; percentual: number; mediaTempo: number };
+export type Diagnostico = {
+  acertos: number;
+  total: number;
+  percentual: number;
+  tempoTotal: number;
+  media: number;
+  ritmo: "sem-tempo" | "no-ritmo" | "um-pouco-lento" | "lento";
+  emBranco: number;
+  areas: DiagnosticoArea[];
+  lentas: Array<{ indice: number; marcada: string | null; certa: boolean; tempo: number }>;
+  itens: Array<{ indice: number; marcada: string | null; certa: boolean; tempo: number }>;
+  dicas: string[];
+};
+export function diagnosticoSimulado(questoes: Array<{ area?: string; gabarito: string }>, respostas: Array<string | null>, tempos: number[]): Diagnostico;
+export function formatarDuracao(segundos: number): string;

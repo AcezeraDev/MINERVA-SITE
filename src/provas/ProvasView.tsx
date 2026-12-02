@@ -1,7 +1,7 @@
 // Carregado sob demanda (React.lazy): a aba Provas — fazer a prova, ver o que errou e estudar aquilo.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, BookOpenCheck, ClipboardList, MonitorPlay, Swords, Check, Flag, Layers, Lightbulb, Loader2, NotebookTabs, RotateCcw, Send, Sparkles, Target, Wand2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpenCheck, Timer, ClipboardList, MonitorPlay, Swords, Check, Flag, Layers, Lightbulb, Loader2, NotebookTabs, RotateCcw, Send, Sparkles, Target, Wand2, X } from "lucide-react";
 import { PageHeader, go, subjectContentContext, uid, type AppData, type Flashcard, type Session, type User, type useMemoUserData } from "../main";
 import { useSoftMotion } from "../motion";
 import { celebrateFrom, floatXp, mineSays } from "../caderno";
@@ -26,7 +26,9 @@ import {
 import { xpPerAction } from "../../shared/xp.mjs";
 import { askMineTask } from "../mineTask";
 import { deixarPreset } from "../chat/presets";
+import { SimuladoEnem, type FimSimulado } from "./SimuladoEnem";
 import "./provas.css";
+import "./simulado.css";
 
 type Dados = ReturnType<typeof useMemoUserData>;
 type Atualizar = (next: (draft: AppData) => AppData) => void;
@@ -45,7 +47,7 @@ type ProvaAtual = {
 
 type ProvaFeita = { id: string; assunto: string; acertos: number; total: number; nota: number; quando: number; refacao?: boolean };
 type Guardado = { caderno: ErroCaderno[]; historico: ProvaFeita[]; atual: ProvaAtual | null };
-type Fase = "inicio" | "prova" | "resultado" | "estudo";
+type Fase = "inicio" | "prova" | "resultado" | "estudo" | "simulado";
 
 /** Mola padrão do site: passa um pouco do ponto e assenta. */
 const mola = { type: "spring", stiffness: 300, damping: 30, mass: 1 } as const;
@@ -89,6 +91,10 @@ function estudoReserva(erro: ErroCaderno): EstudoErro {
     macete: "",
     irma: embaralharAlternativas(erro.questao, erro.atualizadoEm + 7),
   };
+}
+
+function normalizarNome(texto: string) {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 function formatarTempo(segundos: number) {
@@ -293,14 +299,40 @@ export function ProvasView({ data, user, update }: { data: Dados; user: User; up
     );
   };
 
+  /**
+   * Matéria do cartão: a do erro; se a prova foi de tema solto (ou simulado
+   * ENEM), a matéria cujo nome aparece no assunto, pela área do ENEM, ou a
+   * primeira. Flashcard sem matéria não entra na revisão espaçada.
+   */
+  const materiaDoErro = (item: Pick<ErroCaderno, "assunto" | "subjectId">) => {
+    const direta = materias.find((materiaItem) => materiaItem.id === item.subjectId);
+    if (direta) return direta;
+    const assunto = normalizarNome(item.assunto);
+    const porNome = assunto ? materias.find((materiaItem) => assunto.includes(normalizarNome(materiaItem.name))) : undefined;
+    if (porNome) return porNome;
+    const padrao = /matem/.test(assunto)
+      ? /matem|algebr|geometr/
+      : /natureza/.test(assunto)
+        ? /fisic|quimic|biolog|cienc/
+        : /humanas/.test(assunto)
+          ? /histor|geograf|sociolog|filosof/
+          : /linguagens/.test(assunto)
+            ? /portug|literat|ingl|lingua|redac/
+            : null;
+    return (padrao && materias.find((materiaItem) => padrao.test(normalizarNome(materiaItem.name)))) || materias[0];
+  };
+
   const virarFlashcards = (lista: ErroCaderno[]) => {
-    const comMateria = lista.filter((item) => materias.some((materiaItem) => materiaItem.id === item.subjectId));
+    const comMateria = lista.flatMap((item) => {
+      const alvo = materiaDoErro(item);
+      return alvo ? [{ item, alvo }] : [];
+    });
     if (!comMateria.length) return 0;
     const agora = Date.now();
-    const novos: Flashcard[] = comMateria.map((item) => ({
+    const novos: Flashcard[] = comMateria.map(({ item, alvo }) => ({
       id: uid("flashcard"),
       userId: user.id,
-      subjectId: item.subjectId,
+      subjectId: alvo.id,
       front: item.questao.question,
       back: `${item.questao.options[item.questao.correct]}. ${item.estudo?.macete || item.questao.explanation}`.trim(),
       level: 0,
@@ -309,11 +341,39 @@ export function ProvasView({ data, user, update }: { data: Dados; user: User; up
       lapses: 0,
       createdAt: agora,
     }));
+    const frentesAntes = new Set(data.flashcards.map((card) => card.front));
     update((draft) => {
       const frentes = new Set(draft.flashcards.filter((card) => card.userId === user.id).map((card) => card.front));
       return { ...draft, flashcards: [...draft.flashcards, ...novos.filter((card) => !frentes.has(card.front))] };
     });
-    return novos.length;
+    return novos.filter((card) => !frentesAntes.has(card.front)).length;
+  };
+
+  const frentesFlashcards = useMemo(() => new Set(data.flashcards.map((card) => card.front)), [data.flashcards]);
+
+  const terminarSimulado = (fim: FimSimulado) => {
+    const assunto = fim.titulo.replace("Simulado ENEM · ", "ENEM · ");
+    setGuardado((atual) => {
+      const caderno = anotarErros(atual.caderno, fim.erros, { provaId: fim.id, assunto, subjectId: "" });
+      const d = fim.diagnostico;
+      const feita: ProvaFeita = { id: fim.id, assunto: fim.titulo, acertos: d.acertos, total: d.total, nota: d.total ? (d.acertos / d.total) * 10 : 0, quando: Date.now() };
+      return { ...atual, caderno, historico: [feita, ...atual.historico].slice(0, 20) };
+    });
+    // XP: uma sessão "Prova" na matéria que combina com a área (como a prova da matéria).
+    const alvo = fim.area === "misto" ? materias[0] : materiaDoErro({ assunto, subjectId: "" });
+    if (alvo) {
+      const session: Session = {
+        id: uid("session"),
+        userId: user.id,
+        subjectId: alvo.id,
+        title: `${fim.titulo}: ${fim.diagnostico.acertos}/${fim.diagnostico.total}`,
+        kind: "Prova",
+        createdAt: Date.now(),
+        correctAnswers: fim.diagnostico.acertos,
+        questionsAnswered: fim.diagnostico.total,
+      };
+      update((draft) => ({ ...draft, sessions: [...draft.sessions, session] }));
+    }
   };
 
   // o rascunho atrasado de uma prova já entregue não pode ressuscitá-la
@@ -363,6 +423,17 @@ export function ProvasView({ data, user, update }: { data: Dados; user: User; up
         }}
       />
     );
+  } else if (fase === "simulado") {
+    tela = (
+      <SimuladoEnem
+        userId={user.id}
+        onTerminar={terminarSimulado}
+        onSair={() => {
+          setFase("inicio");
+          topo();
+        }}
+      />
+    );
   } else if (fase === "estudo" && estudando.length) {
     tela = (
       <Estudo
@@ -398,6 +469,21 @@ export function ProvasView({ data, user, update }: { data: Dados; user: User; up
             </span>
           </motion.button>
         ) : null}
+
+        <button
+          type="button"
+          className="prv-continuar sim-chamada"
+          onClick={() => {
+            setFase("simulado");
+            topo();
+          }}
+        >
+          <span className="prv-continuar-tag">
+            <Timer className="inline h-4 w-4" aria-hidden /> simulado ENEM cronometrado
+          </span>
+          <span className="prv-continuar-titulo">15 ou 30 questões oficiais, com relógio e cartão-resposta</span>
+          <span className="prv-continuar-info">Diagnóstico por área e tempo médio por questão. Os erros caem no caderno.</span>
+        </button>
 
         <div className="prv-grade">
           <section className="prv-card prv-config" aria-label="Montar prova">
@@ -493,6 +579,9 @@ export function ProvasView({ data, user, update }: { data: Dados; user: User; up
             onEstudar={() => estudar(pendentes)}
             onRefazer={refazer}
             onEstudarUm={(item) => estudar([item])}
+            onFlashcard={(item) => virarFlashcards([item])}
+            temFlashcard={(item) => frentesFlashcards.has(item.questao.question)}
+            podeFlashcard={materias.length > 0}
             historico={guardado.historico}
           />
         </div>
@@ -1174,6 +1263,9 @@ function CadernoErros({
   onEstudar,
   onRefazer,
   onEstudarUm,
+  onFlashcard,
+  temFlashcard,
+  podeFlashcard,
 }: {
   caderno: ErroCaderno[];
   resumo: ReturnType<typeof resumoCaderno>;
@@ -1183,6 +1275,9 @@ function CadernoErros({
   onEstudar: () => void;
   onRefazer: () => void;
   onEstudarUm: (item: ErroCaderno) => void;
+  onFlashcard: (item: ErroCaderno) => number;
+  temFlashcard: (item: ErroCaderno) => boolean;
+  podeFlashcard: boolean;
 }) {
   const [verDominados, setVerDominados] = useState(false);
   const lista = caderno.filter((item) => (verDominados ? item.status === "dominado" : item.status !== "dominado")).slice(0, 12);
@@ -1276,6 +1371,21 @@ function CadernoErros({
                       <span className="prv-erro-q">{item.questao.question}</span>
                       {item.vezes > 1 ? <span className="prv-vezes">errou {item.vezes}×</span> : null}
                     </button>
+                    {podeFlashcard ? (
+                      <button
+                        type="button"
+                        className="prv-erro-card"
+                        disabled={temFlashcard(item)}
+                        title={temFlashcard(item) ? "Já está na revisão de flashcards" : "Transformar em flashcard para revisar amanhã"}
+                        aria-label={temFlashcard(item) ? "Já virou flashcard" : "Transformar erro em flashcard"}
+                        onClick={(event) => {
+                          if (onFlashcard(item)) floatXp("flashcard criado", event.currentTarget);
+                        }}
+                      >
+                        <Layers className="h-4 w-4" aria-hidden />
+                        {temFlashcard(item) ? <Check className="h-3 w-3" aria-hidden /> : null}
+                      </button>
+                    ) : null}
                   </motion.li>
                 ))}
               </AnimatePresence>

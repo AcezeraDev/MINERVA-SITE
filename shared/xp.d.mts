@@ -16,6 +16,8 @@ export type XpStatKey =
   | "atividadeXp"
   | "labs"
   | "labXp"
+  | "codigos"
+  | "codigoXp"
   | "leituras"
   | "leituraXp"
   | "duelos"
@@ -64,6 +66,9 @@ export function redacaoXp(total: number): number;
 export const redacaoPropostaXpMax: number;
 export function redacaoPropostaXp(total: number): number;
 export const labXpMax: number;
+export const codigoXpMax: number;
+export const codigosPorDia: number;
+export function codigoXp(nivel: string, dicas?: number): number;
 export const labPorDia: number;
 export const leituraXpMax: number;
 export const leiturasPorDia: number;

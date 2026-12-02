@@ -1,0 +1,307 @@
+/* Trilha ENEM & Provão Paulista (dez/2026). */
+
+.tri-page {
+  padding-bottom: 4rem;
+  color: rgb(var(--theme-text));
+}
+
+.tri-provas {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+}
+
+.tri-prova {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+  padding: 0.9rem 1rem;
+  border-radius: 1.1rem;
+  background: rgb(var(--panel));
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line) / 0.6);
+}
+
+.tri-prova.is-proxima {
+  background: linear-gradient(transparent 62%, rgb(var(--hl-yellow) / 0.55) 62%, rgb(var(--hl-yellow) / 0.55) 88%, transparent 88%), rgb(var(--panel));
+  box-shadow: var(--card-shadow), inset 0 0 0 2px rgb(var(--pen));
+}
+
+.tri-prova.is-passou {
+  opacity: 0.6;
+}
+
+.tri-prova-nome {
+  font-weight: 900;
+  font-size: 1.05rem;
+}
+
+.tri-prova-detalhe {
+  font-size: 0.78rem;
+  color: rgb(var(--theme-muted));
+}
+
+.tri-dias {
+  margin-top: 0.3rem;
+  font-size: 0.95rem;
+}
+
+.tri-dias b {
+  font-family: "Kalam", "Patrick Hand", cursive;
+  font-size: 2.3rem;
+  line-height: 1;
+  color: rgb(var(--pen));
+}
+
+.tri-data {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  justify-self: start;
+  font-size: 0.8rem;
+  color: rgb(var(--theme-text));
+}
+
+.tri-data small {
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  background: rgb(var(--panel-2));
+  color: rgb(var(--theme-muted));
+}
+
+.tri-data-campo {
+  padding: 0.25rem 0.4rem;
+  border-radius: 0.5rem;
+  border: 0;
+  background: rgb(var(--sheet));
+  color: rgb(var(--theme-text));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.tri-site {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  color: rgb(var(--pen));
+}
+
+.tri-aviso {
+  margin: 0.6rem 0 1.25rem;
+  font-size: 0.78rem;
+  color: rgb(var(--theme-muted));
+}
+
+.tri-grade {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 1080px) {
+  .tri-grade {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .tri-resumo {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.tri-cartao {
+  padding: 1rem 1.1rem;
+  border-radius: 1.25rem;
+  background: rgb(var(--panel));
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line) / 0.6);
+}
+
+.tri-resumo {
+  display: grid;
+  gap: 1rem;
+}
+
+.tri-anel {
+  --p: 0;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 8.5rem;
+  height: 8.5rem;
+  border-radius: 999px;
+  background: conic-gradient(rgb(var(--pen)) calc(var(--p) * 360deg), rgb(var(--line) / 0.6) 0);
+}
+
+.tri-anel span {
+  display: grid;
+  place-items: center;
+  width: 6.8rem;
+  height: 6.8rem;
+  border-radius: 999px;
+  background: rgb(var(--panel));
+  line-height: 1.1;
+}
+
+.tri-anel b {
+  font-size: 1.7rem;
+  font-weight: 900;
+}
+
+.tri-anel small {
+  font-size: 0.75rem;
+  color: rgb(var(--theme-muted));
+}
+
+.tri-barras {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.tri-barras li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.tri-barra {
+  height: 0.55rem;
+  border-radius: 999px;
+  background: rgb(var(--line) / 0.6);
+  overflow: hidden;
+}
+
+.tri-barra i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 400ms ease;
+}
+
+.tri-semana p {
+  font-weight: 800;
+  font-size: 0.9rem;
+  margin-bottom: 0.3rem;
+}
+
+.tri-semana ul {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.tri-semana button {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.tri-semana button:hover {
+  background: rgb(var(--panel-2));
+}
+
+.tri-semana small {
+  font-size: 0.72rem;
+  color: rgb(var(--theme-muted));
+}
+
+.tri-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  font-weight: 800;
+  background: rgb(var(--pen));
+  color: rgb(var(--panel));
+}
+
+.tri-areas {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+}
+
+.tri-area {
+  border-top: 5px solid var(--cor);
+}
+
+.tri-area h2 {
+  font-weight: 900;
+  font-size: 1.1rem;
+  margin-bottom: 0.5rem;
+}
+
+.tri-area ul {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.tri-tema {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tri-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 0.4rem;
+  box-shadow: inset 0 0 0 2px var(--cor);
+  color: #fff;
+}
+
+.is-feito .tri-check {
+  background: var(--cor);
+}
+
+.tri-tema-nome {
+  flex: 1;
+  text-align: left;
+  padding: 0.35rem 0.3rem;
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.tri-tema-nome:hover {
+  background: rgb(var(--panel-2));
+}
+
+.is-feito .tri-tema-nome {
+  text-decoration: line-through;
+  text-decoration-color: rgb(var(--theme-muted));
+  color: rgb(var(--theme-muted));
+}
+
+.tri-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.2rem 0 0.5rem 1.85rem;
+}
+
+.tri-acoes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.tri-acoes button:hover {
+  box-shadow: inset 0 0 0 2px var(--cor);
+}

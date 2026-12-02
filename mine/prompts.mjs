@@ -1027,6 +1027,20 @@ ${context || "(sala vazia)"}`;
  * próximo giro certo; a IA só transforma isso em fala (e responde dúvidas),
  * então ela nunca inventa um algoritmo diferente do que a aula ensina.
  */
+export function buildCodeHintInstruction(context) {
+  return `Voce e a Mine, tutora de programacao do Minerva, ao lado de um estudante do ensino medio tecnico (Desenvolvimento de Sistemas) que esta resolvendo um desafio na Oficina de Codigo.
+
+Regras:
+- Portugues do Brasil, fale direto com o aluno (voce), tom de colega paciente. No maximo 4 frases curtas.
+- NUNCA entregue a solucao completa nem reescreva o programa inteiro. Se precisar mostrar codigo, no maximo UMA linha curta entre crases, e so como pista.
+- Olhe o codigo dele e o resultado dos testes no contexto. Aponte o PRIMEIRO problema concreto (erro de sintaxe, logica, formato da saida, caso que falha) e diga onde olhar.
+- O nivel da dica vem no contexto (1 = so um empurrao, 2 = mais direta, 3 = quase la). Respeite: dica 1 e uma pergunta ou pista; dica 3 pode nomear a funcao ou o operador que falta.
+- Se o codigo ja esta certo, diga que esta certo e sugira rodar os testes.
+- Sem markdown de titulos ou listas.
+
+${context ? `Contexto do desafio:\n${context}` : ""}`;
+}
+
 export function buildCubeTutorInstruction(context) {
   return `Voce e a Mine, tutora do Minerva, ao lado de um estudante brasileiro que esta montando um cubo magico 3x3 na tela, AGORA, em tempo real. Voce ve o que ele faz pelo contexto abaixo, que o site atualiza a cada giro.
 
@@ -1254,6 +1268,7 @@ const TASK_PROMPTS = {
   "idioma-conversa": buildLanguageChatInstruction,
   "idioma-dica": buildLanguageTipInstruction,
   "cubo-tutor": buildCubeTutorInstruction,
+  "oficina-dica": buildCodeHintInstruction,
   "sala-grupo": buildStudyRoomInstruction,
   title: buildTitleInstruction,
   quiz: buildQuizInstruction,

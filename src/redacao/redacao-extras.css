@@ -1,0 +1,199 @@
+/* Redação: evolução C1–C5 e banco de repertórios (dez/2026). */
+
+.rex-total {
+  font-size: 0.8rem;
+  color: rgb(var(--theme-muted));
+}
+
+.rex-resumo {
+  margin: 0.3rem 0 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.rex-grafico {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.rex-grade {
+  stroke: rgb(var(--rule) / 0.6);
+  stroke-width: 1;
+}
+
+.rex-eixo {
+  font-size: 10px;
+  fill: rgb(var(--theme-muted));
+  font-family: "DM Mono", ui-monospace, monospace;
+}
+
+.rex-legenda {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.4rem;
+}
+
+.rex-legenda button {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.3rem 0.45rem;
+  border-radius: 0.6rem;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.rex-legenda button:hover,
+.rex-legenda button[aria-pressed="true"] {
+  background: rgb(var(--panel-2));
+}
+
+.rex-legenda button.is-fraca {
+  background: linear-gradient(transparent 55%, rgb(var(--hl-pink) / 0.55) 55%);
+}
+
+.rex-legenda i {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 999px;
+}
+
+.rex-num {
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 0.8rem;
+  color: rgb(var(--theme-muted));
+}
+
+.rex-banco summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-weight: 900;
+  list-style: none;
+}
+
+.rex-banco summary::-webkit-details-marker {
+  display: none;
+}
+
+.rex-banco summary small {
+  margin-left: auto;
+  font-weight: 600;
+  color: rgb(var(--theme-muted));
+}
+
+.rex-busca {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.7rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.75rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.rex-busca input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.rex-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+}
+
+.rex-chips button {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.rex-chips.is-tipo button {
+  font-size: 0.72rem;
+}
+
+.rex-chips button[aria-pressed="true"] {
+  background: rgb(var(--hl-yellow) / 0.7);
+  box-shadow: inset 0 0 0 2px rgb(var(--pen));
+  font-weight: 800;
+}
+
+.rex-lista {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+  max-height: 30rem;
+  overflow: auto;
+  padding-right: 0.2rem;
+}
+
+.rex-banco.is-compacto .rex-lista {
+  max-height: 22rem;
+}
+
+.rex-lista li {
+  position: relative;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.9rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 3px 0 0 rgb(var(--pen) / 0.6);
+}
+
+.rex-tipo {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgb(var(--theme-muted));
+}
+
+.rex-titulo {
+  font-weight: 800;
+  font-size: 0.92rem;
+  padding-right: 4.5rem;
+}
+
+.rex-texto {
+  font-size: 0.88rem;
+  margin-top: 0.2rem;
+}
+
+.rex-uso {
+  font-size: 0.8rem;
+  margin-top: 0.3rem;
+  color: rgb(var(--theme-muted));
+}
+
+.rex-copiar {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgb(var(--pen));
+  box-shadow: inset 0 0 0 1px rgb(var(--pen) / 0.35);
+}
+
+.rex-vazio {
+  font-size: 0.85rem;
+  color: rgb(var(--theme-muted));
+}

@@ -1,0 +1,388 @@
+/* Turmas / Modo Professor (dez/2026). */
+
+.tur-page {
+  padding-bottom: 4rem;
+  color: rgb(var(--theme-text));
+}
+
+.tur-voltar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: rgb(var(--theme-muted));
+}
+
+.tur-erro {
+  margin-bottom: 1rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.8rem;
+  background: rgb(var(--hl-pink) / 0.45);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.tur-entrada,
+.tur-grade {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .tur-entrada {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 1080px) {
+  .tur-grade {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+.tur-col {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.tur-cartao {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: 1.25rem;
+  background: rgb(var(--panel));
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line) / 0.6);
+}
+
+.tur-cartao h2,
+.tur-lista h2 {
+  font-weight: 900;
+  font-size: 1.15rem;
+}
+
+.tur-campo {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.tur-campo input,
+.tur-campo textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: rgb(var(--sheet));
+  color: rgb(var(--theme-text));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font: inherit;
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+
+.tur-campo textarea {
+  resize: vertical;
+}
+
+.tur-campo-curto input {
+  max-width: 12rem;
+}
+
+.tur-codigo-campo {
+  font-family: "DM Mono", ui-monospace, monospace !important;
+  font-size: 1.3rem !important;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+
+.tur-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  justify-self: start;
+  padding: 0.55rem 1rem;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  background: rgb(var(--pen));
+  color: rgb(var(--panel));
+}
+
+.tur-btn:disabled {
+  opacity: 0.55;
+}
+
+.tur-btn-sec {
+  background: rgb(var(--panel));
+  color: rgb(var(--theme-text));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.tur-lista {
+  margin-top: 1.5rem;
+}
+
+.tur-lista ul {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.tur-lista li button {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border-radius: 1rem;
+  text-align: left;
+  background: rgb(var(--panel));
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line) / 0.6);
+  transition: transform 160ms ease;
+}
+
+.tur-lista li button:hover {
+  transform: translateY(-2px);
+}
+
+.tur-lista li span {
+  display: grid;
+  flex: 1;
+}
+
+.tur-lista small {
+  font-size: 0.78rem;
+  color: rgb(var(--theme-muted));
+}
+
+.tur-pend {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: rgb(var(--hl-yellow) / 0.8);
+  font-size: 0.75rem;
+}
+
+.tur-vazio,
+.tur-nota {
+  font-size: 0.85rem;
+  color: rgb(var(--theme-muted));
+}
+
+.tur-codigo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 1.25rem;
+  padding: 0.6rem 1rem;
+  border-radius: 1rem;
+  background: rgb(var(--hl-yellow) / 0.5);
+  box-shadow: inset 0 0 0 2px rgb(var(--pen));
+}
+
+.tur-codigo span {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.tur-codigo b {
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 1.6rem;
+  letter-spacing: 0.25em;
+}
+
+.tur-tipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tur-tipos button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+}
+
+.tur-tipos button[aria-checked="true"] {
+  background: rgb(var(--hl-yellow) / 0.7);
+  box-shadow: inset 0 0 0 2px rgb(var(--pen));
+  font-weight: 800;
+}
+
+.tur-missoes {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.tur-missoes li {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 1rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 4px 0 0 rgb(var(--pen) / 0.7);
+}
+
+.tur-missoes li.is-feita {
+  box-shadow: inset 4px 0 0 #059669;
+  opacity: 0.8;
+}
+
+.tur-missoes li.is-feita strong {
+  text-decoration: line-through;
+}
+
+.tur-missoes p {
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+}
+
+.tur-missao-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.tur-tipo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgb(var(--theme-muted));
+}
+
+.tur-prazo {
+  font-size: 0.75rem;
+  color: rgb(var(--margin-line));
+  font-weight: 700;
+}
+
+.tur-icone {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 999px;
+  color: rgb(var(--theme-muted));
+}
+
+.tur-icone:hover {
+  background: rgb(var(--panel-2));
+  color: rgb(var(--margin-line));
+}
+
+.tur-progresso {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.tur-progresso small {
+  font-size: 0.75rem;
+  color: rgb(var(--theme-muted));
+}
+
+.tur-barra {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: rgb(var(--line) / 0.6);
+  overflow: hidden;
+}
+
+.tur-barra i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #059669;
+}
+
+.tur-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.tur-calor {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.tur-calor li {
+  display: grid;
+  grid-template-columns: 2.2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+}
+
+.tur-calor-celula {
+  --i: 0;
+  height: 1.6rem;
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, #dc2626 calc(var(--i) * 100%), #fde68a);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+}
+
+.tur-calor small {
+  font-size: 0.75rem;
+  color: rgb(var(--theme-muted));
+}
+
+.tur-alunos,
+.tur-meus {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.tur-alunos li,
+.tur-meus li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px dashed rgb(var(--rule) / 0.6);
+  font-size: 0.9rem;
+}
+
+.tur-alunos li span,
+.tur-meus li span {
+  flex: 1;
+}
+
+.tur-alunos small {
+  font-size: 0.72rem;
+  color: #059669;
+}
+
+.tur-meus b {
+  font-size: 0.8rem;
+}
+
+.tur-sair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  justify-self: start;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: rgb(var(--margin-line));
+}

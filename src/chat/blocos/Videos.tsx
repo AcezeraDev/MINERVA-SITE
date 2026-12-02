@@ -115,6 +115,40 @@ async function montarSerie(pedidos: Pedido[]): Promise<Achado[]> {
   return serie;
 }
 
+/**
+ * Minuto atual de cada vídeo tocando, lido pela API de postMessage do
+ * YouTube (enablejsapi=1): o iframe manda "infoDelivery" com o currentTime
+ * depois que a página diz que está "listening". Serve às anotações com
+ * carimbo de tempo da aba Vídeos.
+ */
+const temposDosVideos = new Map<string, number>();
+const iframesPorVideo = new Map<string, HTMLIFrameElement>();
+let ouvindoYoutube = false;
+
+function ouvirYoutube() {
+  if (ouvindoYoutube || typeof window === "undefined") return;
+  ouvindoYoutube = true;
+  window.addEventListener("message", (event) => {
+    if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(event.origin)) return;
+    let dados: { event?: string; info?: { currentTime?: number } } | null = null;
+    try {
+      dados = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+    } catch {
+      return;
+    }
+    const tempo = dados?.info?.currentTime;
+    if (dados?.event !== "infoDelivery" || typeof tempo !== "number") return;
+    for (const [id, iframe] of iframesPorVideo) {
+      if (iframe.contentWindow === event.source) temposDosVideos.set(id, tempo);
+    }
+  });
+}
+
+/** Segundos já assistidos do vídeo (null se ainda não começou a tocar). */
+export function tempoDoVideo(videoId: string): number | null {
+  return temposDosVideos.has(videoId) ? temposDosVideos.get(videoId)! : null;
+}
+
 function Player({ video, pulo }: { video: Achado; pulo?: PuloTempo | null }) {
   const [tocando, setTocando] = useState(false);
   const [inicio, setInicio] = useState(0);
@@ -132,7 +166,8 @@ function Player({ video, pulo }: { video: Achado; pulo?: PuloTempo | null }) {
     setChaveIframe(pulo.chave);
   }, [pulo]);
 
-  const params = new URLSearchParams({ autoplay: "1", rel: "0", modestbranding: "1" });
+  const params = new URLSearchParams({ autoplay: "1", rel: "0", modestbranding: "1", enablejsapi: "1" });
+  if (typeof window !== "undefined") params.set("origin", window.location.origin);
   if (inicio > 0) params.set("start", String(inicio));
 
   return (
@@ -145,6 +180,15 @@ function Player({ video, pulo }: { video: Achado; pulo?: PuloTempo | null }) {
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
+          ref={(iframe) => {
+            if (iframe) iframesPorVideo.set(video.id, iframe);
+            else iframesPorVideo.delete(video.id);
+          }}
+          onLoad={(event) => {
+            ouvirYoutube();
+            if (inicio > 0) temposDosVideos.set(video.id, inicio);
+            event.currentTarget.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: video.id }), "*");
+          }}
         />
       ) : (
         <button type="button" className="mbk-vid__capa" onClick={() => setTocando(true)} aria-label={`Assistir: ${video.titulo}`}>

@@ -1,0 +1,335 @@
+/* Simulado ENEM cronometrado + erro → flashcard (aba Provas, dez/2026). */
+
+.prv-erros li:has(.prv-erro-card) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.prv-erros .prv-erro-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  border-radius: 999px;
+  color: rgb(var(--pen));
+}
+
+.prv-erros .prv-erro-card:disabled {
+  color: rgb(var(--theme-muted));
+  opacity: 0.7;
+}
+
+.sim-chamada {
+  margin-bottom: 1rem;
+  background: linear-gradient(transparent 60%, rgb(var(--hl-mint) / 0.45) 60%, rgb(var(--hl-mint) / 0.45) 90%, transparent 90%), rgb(var(--panel));
+}
+
+.sim {
+  display: grid;
+  gap: 1rem;
+  padding-bottom: 3rem;
+}
+
+.sim-montar,
+.sim-resultado {
+  max-width: 52rem;
+}
+
+.sim-montar h1,
+.sim-resultado h1 {
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+  font-weight: 900;
+  line-height: 1.1;
+  margin: 0.2rem 0 0.6rem;
+}
+
+.sim-resultado h1 small {
+  font-size: 0.55em;
+  color: rgb(var(--theme-muted));
+}
+
+.sim-resultado h2 {
+  font-weight: 900;
+  margin: 1.2rem 0 0.5rem;
+}
+
+.sim-barra {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 1rem;
+  background: rgb(var(--panel) / 0.96);
+  box-shadow: var(--card-shadow), inset 0 0 0 1px rgb(var(--line) / 0.6);
+}
+
+.sim-relogio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.sim-relogio small {
+  font-weight: 400;
+  color: rgb(var(--theme-muted));
+  font-size: 0.78rem;
+}
+
+.sim-relogio.is-estourou {
+  color: rgb(var(--margin-line));
+}
+
+.sim-contagem {
+  font-size: 0.85rem;
+  color: rgb(var(--theme-muted));
+}
+
+.sim-grade {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 1040px) {
+  .sim-grade {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .sim-cartao {
+    position: sticky;
+    top: 4.5rem;
+  }
+}
+
+.sim-fonte {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgb(var(--theme-muted));
+  margin-bottom: 0.6rem;
+}
+
+.sim-texto {
+  font-size: 0.98rem;
+  line-height: 1.6;
+}
+
+.sim-figura {
+  display: block;
+  max-width: 100%;
+  max-height: 26rem;
+  margin: 0.6rem auto;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.sim-comando {
+  margin: 0.9rem 0 0.6rem;
+  font-weight: 800;
+}
+
+.sim-alternativas {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.sim-alt {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  border-radius: 0.9rem;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  transition: box-shadow 140ms ease, background 140ms ease;
+}
+
+.sim-alt b {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--theme-muted));
+}
+
+.sim-alt:hover {
+  box-shadow: inset 0 0 0 2px rgb(var(--pen) / 0.5);
+}
+
+.sim-alt.is-on {
+  background: rgb(var(--hl-yellow) / 0.45);
+  box-shadow: inset 0 0 0 2px rgb(var(--pen));
+}
+
+.sim-alt.is-on b {
+  background: rgb(var(--pen));
+  color: rgb(var(--panel));
+  box-shadow: none;
+}
+
+.sim-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.sim-nav .is-on {
+  color: rgb(var(--margin-line));
+}
+
+.sim-bolhas {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin: 0.6rem 0;
+}
+
+.sim-bolhas button {
+  display: grid;
+  width: 100%;
+  padding: 0.3rem 0;
+  border-radius: 0.6rem;
+  line-height: 1.1;
+  background: rgb(var(--sheet));
+  box-shadow: inset 0 0 0 1px rgb(var(--line));
+  font-size: 0.72rem;
+}
+
+.sim-bolhas button b {
+  font-size: 0.9rem;
+}
+
+.sim-bolhas button.is-feita {
+  background: rgb(var(--pen) / 0.14);
+}
+
+.sim-bolhas button.is-revisar {
+  box-shadow: inset 0 0 0 2px rgb(var(--margin-line));
+}
+
+.sim-bolhas button.is-atual {
+  outline: 2px solid rgb(var(--pen));
+  outline-offset: 1px;
+}
+
+.sim-legenda {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+}
+
+.sim-legenda i {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.25rem;
+}
+
+.sim-legenda i.is-feita {
+  background: rgb(var(--pen) / 0.3);
+}
+
+.sim-legenda i.is-revisar {
+  box-shadow: inset 0 0 0 2px rgb(var(--margin-line));
+}
+
+.sim-entregar {
+  width: 100%;
+  justify-content: center;
+  margin-top: 0.6rem;
+}
+
+.sim-confirma {
+  margin-top: 0.6rem;
+  padding: 0.7rem;
+  border-radius: 0.8rem;
+  background: rgb(var(--hl-yellow) / 0.35);
+}
+
+.sim-numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
+  font-size: 0.9rem;
+}
+
+.sim-numeros span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.sim-areas {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sim-areas li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 0.9rem;
+}
+
+.sim-area-barra {
+  height: 0.7rem;
+  border-radius: 999px;
+  background: rgb(var(--line) / 0.6);
+  overflow: hidden;
+}
+
+.sim-area-barra i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgb(var(--pen));
+}
+
+.sim-areas small {
+  color: rgb(var(--theme-muted));
+  font-size: 0.75rem;
+}
+
+.sim-lentas,
+.sim-dicas {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.sim-dicas {
+  margin-top: 1rem;
+}
+
+@media (max-width: 560px) {
+  .sim-areas li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sim-area-barra {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

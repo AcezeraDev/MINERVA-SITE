@@ -43,6 +43,7 @@ import {
   pedidosPorTopico,
   SerieDeVideos,
   type Achado,
+  tempoDoVideo,
   type PuloTempo,
 } from "../chat/blocos/Videos";
 import { MineInline } from "../chat/MineRichText";
@@ -152,6 +153,62 @@ function gravarLocal(chave: string, valor: unknown) {
   } catch {
     // Sem armazenamento local, funciona normalmente durante a sessão aberta.
   }
+}
+
+/** [mm:ss] ou [h:mm:ss] no começo de uma linha da anotação. */
+const CARIMBO = /^\s*\[(\d{1,2}(?::\d{2}){1,2})\]\s*(.*)$/;
+
+function carimboParaSegundos(carimbo: string) {
+  return carimbo.split(":").reduce((total, parte) => total * 60 + Number(parte), 0);
+}
+
+function segundosParaCarimbo(segundos: number) {
+  const s = Math.max(0, Math.floor(segundos));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${String(m).padStart(2, "0")}:${r}`;
+}
+
+/**
+ * "Anotar neste minuto": lê o tempo do player do YouTube e escreve [04:32]
+ * na anotação. As linhas com carimbo viram botões que pulam o vídeo.
+ */
+function AnotarNoMinuto({ videoId, nota, onAnotar, onPular }: { videoId: string; nota: string; onAnotar: (carimbo: string) => void; onPular: (segundos: number) => void }) {
+  const [agora, setAgora] = useState<number | null>(() => tempoDoVideo(videoId));
+  useEffect(() => {
+    setAgora(tempoDoVideo(videoId));
+    const timer = window.setInterval(() => setAgora(tempoDoVideo(videoId)), 500);
+    return () => window.clearInterval(timer);
+  }, [videoId]);
+  const marcas = nota
+    .split("\n")
+    .map((linha) => CARIMBO.exec(linha))
+    .filter((achado): achado is RegExpExecArray => Boolean(achado))
+    .map((achado) => ({ carimbo: achado[1], texto: achado[2].trim(), segundos: carimboParaSegundos(achado[1]) }));
+  const carimbo = segundosParaCarimbo(agora || 0);
+
+  return (
+    <div className="vid-minuto">
+      <button type="button" className="vid-btn-primario caderno-btn-pen" onClick={() => onAnotar(carimbo)} title={agora === null ? "Dê play no vídeo para anotar o minuto exato" : undefined}>
+        <Clock className="h-4 w-4" aria-hidden />
+        <span>Anotar neste minuto ({carimbo})</span>
+      </button>
+      {agora === null ? <small className="vid-minuto__dica">Dê play no vídeo para o minuto acompanhar a aula.</small> : null}
+      {marcas.length ? (
+        <ol className="vid-minuto__marcas" aria-label="Momentos anotados">
+          {marcas.map((marca, indice) => (
+            <li key={`${marca.carimbo}-${indice}`}>
+              <button type="button" className="vid-tempo-chip" onClick={() => onPular(marca.segundos)} title={`Pular vídeo para ${marca.carimbo}`}>
+                <Play className="h-3 w-3" aria-hidden /> {marca.carimbo}
+              </button>
+              <span>{marca.texto || "(sem texto)"}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </div>
+  );
 }
 
 function formatarDuracaoSegundos(segundos: number) {
@@ -1062,6 +1119,18 @@ Regras: varie o indice "correta" (0, 1, 2 ou 3) e confira duas vezes que a alter
                   {abaEstudo === "notas" ? (
                     <div className="vid-estudo__corpo">
                       <div className="vid-notas">
+                        <AnotarNoMinuto
+                          videoId={videoAtual.id}
+                          nota={notaAtual}
+                          onAnotar={(carimbo) =>
+                            setNotasPorVideo((atual) => {
+                              const ant = atual[videoAtual.id] || "";
+                              const sep = ant && !ant.endsWith("\n") ? "\n" : "";
+                              return { ...atual, [videoAtual.id]: `${ant}${sep}[${carimbo}] ` };
+                            })
+                          }
+                          onPular={(segundos) => setPulo({ segundos, chave: Date.now() })}
+                        />
                         <div className="vid-notas__atalhos">
                           <span>Inserir rápido:</span>
                           {["📌 Ideia principal: ", "⚠️ Cai em prova: ", "❓ Dúvida para revisar: "].map((prefixo) => (
