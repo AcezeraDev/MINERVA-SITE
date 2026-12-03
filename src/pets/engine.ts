@@ -52,6 +52,9 @@ const PLAT_SEL = [
   "h2",
 ].join(",");
 /* telas 3D que respondem à Mine (palco das cenas e cidade dos Idiomas) */
+/* 03/dez/2026: a Mine não mexe em nada da página (nada balança, nenhuma letra sai do lugar,
+   nenhuma tela 3D é cutucada) para não atrapalhar o aluno. Ela segue andando, pulando e brincando sozinha. */
+const NAO_MEXE = true;
 const SEL_3D = ".cena3d-canvas, .home-sistema-canvas canvas, .idi-city3d-canvas canvas";
 const INTERACTIVE = "button,a[href],input,textarea,select,label,[role=button],[role=tab],[contenteditable=''],[contenteditable=true]";
 
@@ -233,7 +236,7 @@ export function startPets(): PetsHandle {
   /* o bloco sente o peso: afunda e balança como gangorra para o lado em que
      ela pousou (rotate/translate individuais, sem brigar com o transform do React) */
   function hit(p: Plat, imp: number) {
-    if (p.kind === "floor" || !p.el || imp < 0.15) return;
+    if (NAO_MEXE || p.kind === "floor" || !p.el || imp < 0.15) return;
     const e = p.el as HTMLElement;
     const w = Math.max(1, p.x2 - p.x1), off = clamp(((S.x - (p.x1 + p.x2) / 2) / (w / 2)), -1, 1);
     const a = off * (0.5 + 2.2 * imp) * clamp(320 / w, 0.25, 1.4), d = 1.5 + 5 * imp;
@@ -248,7 +251,7 @@ export function startPets(): PetsHandle {
   }
   /* pulou ou pousou perto de uma tela 3D: avisa a cena */
   function near3D(forca: number) {
-    if (!ouvindo() || forca < 0.15) return;
+    if (NAO_MEXE || !ouvindo() || forca < 0.15) return;
     const c = find3D();
     if (c && Math.abs(S.x - clamp(S.x, c.left, c.right)) < 90 && S.y > c.top - 140 && S.y < c.bottom + 140) cutucar({ x: S.x, y: S.y, forca });
   }
@@ -313,7 +316,7 @@ export function startPets(): PetsHandle {
   /* passo em cima de título: a letra debaixo do pé afunda e volta */
   let pisadaT = 0;
   function pisada(dt: number) {
-    if (!HL || !S.on || S.on.kind !== "title" || Math.abs(S.vx) < 20) return;
+    if (NAO_MEXE || !HL || !S.on || S.on.kind !== "title" || Math.abs(S.vx) < 20) return;
     pisadaT -= dt;
     if (pisadaT > 0) return;
     pisadaT = 0.13;
@@ -673,6 +676,7 @@ export function startPets(): PetsHandle {
     S.on = null; S.state = "air"; S.vy = -520 - (3 - S.hops) * 90; S.vx = rnd(-30, 30); S.sq = 1.2; S.antV -= 260;
   }
   function startTrick(name: Acao) {
+    if (NAO_MEXE && (name === "letra" || name === "chuteletra" || name === "pulapula" || name === "chute3d")) return;
     const tr = ACOES[name];
     if (!tr || !S.on || !S.vis) return;
     interrupt();
@@ -741,10 +745,10 @@ export function startPets(): PetsHandle {
     const A = aba();
     // brincar com o que está debaixo dos pés ou ali perto
     const r0 = Math.random();
-    if (Pn.kind === "title" && HL && r0 < 0.3) { startTrick(Math.random() < 0.5 ? "letra" : "chuteletra"); if (S.state === "trick") return; }
-    if (Pn.kind === "card" && r0 < 0.1) { startTrick("pulapula"); if (!S.on) return; }
+    if (!NAO_MEXE && Pn.kind === "title" && HL && r0 < 0.3) { startTrick(Math.random() < 0.5 ? "letra" : "chuteletra"); if (S.state === "trick") return; }
+    if (!NAO_MEXE && Pn.kind === "card" && r0 < 0.1) { startTrick("pulapula"); if (!S.on) return; }
     // "toc toc" no card saiu (22/nov/2026): batia a toda hora e incomodava
-    if (ouvindo() && Math.random() < 0.3) {
+    if (!NAO_MEXE && ouvindo() && Math.random() < 0.3) {
       const c = find3D();
       if (c) {
         const gap = Math.abs(S.x - clamp(S.x, c.left, c.right));
