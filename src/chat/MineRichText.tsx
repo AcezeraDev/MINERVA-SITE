@@ -20,12 +20,27 @@ import {
 import { MineCitation } from "./MineSources";
 import { isSitePage } from "./SitePreview";
 import { ProjectCard } from "./monitor/ProjectCard";
-import { BLOCO_LANGS, BlocoInterativo } from "./blocos/Blocos";
-import { ESTUDO_LANGS, BlocoEstudo } from "./blocos/Estudo";
-import { BlocoVideos } from "./blocos/Videos";
-import { BlocoNovo, NOMES_NOVOS_CHEGANDO, NOVOS_LANGS } from "./blocos/Novos";
+import { BLOCO_LANGS, ESTUDO_LANGS, NOMES_NOVOS_CHEGANDO, NOVOS_LANGS } from "./blocos/base";
 import { InlineRunner } from "./CodeRunner";
-import { MineChart, MineSvgFigure } from "./MineChart";
+// Blocos e gráficos só baixam quando aparecem numa resposta (auditoria 03/12).
+const BlocoInterativo = lazyBloco(() => import("./blocos/Blocos").then((m) => m.BlocoInterativo));
+const BlocoEstudo = lazyBloco(() => import("./blocos/Estudo").then((m) => m.BlocoEstudo));
+const BlocoNovo = lazyBloco(() => import("./blocos/Novos").then((m) => m.BlocoNovo));
+const BlocoVideos = lazyBloco(() => import("./blocos/Videos").then((m) => m.BlocoVideos));
+const MineChart = lazyBloco(() => import("./MineChart").then((m) => m.MineChart));
+const MineSvgFigure = lazyBloco(() => import("./MineChart").then((m) => m.MineSvgFigure));
+
+/** React.lazy que mostra o próprio `fallback` (o código cru) enquanto baixa. */
+function lazyBloco<P extends { fallback: React.ReactNode }>(load: () => Promise<React.ComponentType<P>>) {
+  const Lazy = React.lazy(() => load().then((component) => ({ default: component as React.ComponentType<unknown> })));
+  return function BlocoSobDemanda(props: P) {
+    return (
+      <React.Suspense fallback={props.fallback}>
+        <Lazy {...(props as object)} />
+      </React.Suspense>
+    );
+  };
+}
 import { emoji3dPath, splitLeadingEmoji } from "../../shared/emoji-3d.mjs";
 import { runnableLanguage } from "./runner";
 import { CALLOUT_TITLES, labelOf, parseBlocks, parseInline, type Block, type CalloutKind, type InlineToken, type ListBlock } from "../../shared/chat-markdown.mjs";

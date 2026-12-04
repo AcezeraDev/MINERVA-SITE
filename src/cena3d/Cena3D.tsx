@@ -106,7 +106,10 @@ const PapelVivo3D = React.lazy(() => import("./PapelVivo3D"));
 export function CenaLogin({ humor, reduced }: { humor: HumorPapel; reduced: boolean }) {
   const ligada = useCena3D();
   const [falhou, setFalhou] = useState(false);
-  if (!ligada || falhou || reduced) return <FundoLogin reduced={reduced} />;
+  // Celular fica com o fundo desenhado: o papel 3D pedia o three.js inteiro
+  // (≈ 520 KB) só para o fundo da tela de entrada (auditoria de 03/12/2026).
+  const [telaLarga] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 900px)").matches);
+  if (!ligada || falhou || reduced || !telaLarga) return <FundoLogin reduced={reduced} />;
   return (
     <div className="login-papel3d" aria-hidden>
       <Guarda onFail={() => setFalhou(true)}>

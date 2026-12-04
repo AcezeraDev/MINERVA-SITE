@@ -554,3 +554,79 @@
     animation: none;
   }
 }
+
+/* Celular: o formulário precisa caber na primeira tela. No QA de 29/nov/2026,
+   em 390 × 844 o campo Nome começava a 829 px. A apresentação vira uma faixa:
+   marca à esquerda, Mine pequena à direita, balão curto embaixo; a carteirinha
+   e o lamp saem (a folha já mostra o nome digitado). */
+@media (max-width: 899px) {
+  /* A barra de aparência fica fixa no canto (≈ 3,4rem de altura): o topo
+     da faixa começa abaixo dela, senão ela cobre a Mine e o título. */
+  .login-desk {
+    padding: 4.1rem 0.85rem 1.5rem;
+  }
+  /* Rabiscos de fórmula ("E = mc²", "π") brigavam com o subtítulo. */
+  .login-desk .login-scribbles {
+    display: none;
+  }
+  .login-desk .login-layout {
+    min-height: 0;
+    gap: 0.5rem;
+    align-items: start;
+  }
+  .login-desk .login-stage {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-items: start;
+    gap: 0.25rem 0.75rem;
+    text-align: left;
+  }
+  .login-desk .login-mine-wrap {
+    display: contents;
+  }
+  .login-desk .login-mine-body {
+    grid-column: 2;
+    grid-row: 1;
+    width: 4.75rem;
+  }
+  .login-desk .login-mine-shadow,
+  .login-desk .login-idcard-wrap,
+  .login-desk .login-lamp {
+    display: none;
+  }
+  .login-desk .login-bubble {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    max-width: none;
+    margin: 0;
+    padding: 0.4rem 0.8rem;
+    font-size: 1.05rem;
+  }
+  .login-desk .login-bubble::after {
+    left: auto;
+    right: 1.8rem;
+    bottom: auto;
+    top: -0.5rem;
+    transform: rotate(225deg);
+  }
+}
+@media (max-width: 359px) {
+  .login-desk .login-mine-body {
+    width: 3.75rem;
+  }
+  .login-desk .login-brand strong {
+    font-size: 1.45rem;
+  }
+}
+
+/* Alvos de toque: no celular "Crie sua conta", "Esqueci minha senha" e o
+   botão de professor(a) mediam menos de 32 px de altura (auditoria 03/12). */
+@media (pointer: coarse) {
+  .login-desk .login-admin {
+    min-height: 44px;
+  }
+  .login-desk .login-switch button {
+    min-height: 44px;
+    padding-inline: 0.25rem;
+  }
+}

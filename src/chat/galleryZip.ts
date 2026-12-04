@@ -1,5 +1,6 @@
 import { makeZip } from "../../shared/zip.mjs";
 import { slug } from "../../shared/projeto.mjs";
+import { authHeader } from "../mineAuth";
 
 /*
  * Fotos da Mine num .zip, montado no navegador.
@@ -22,7 +23,7 @@ function downloadUrl(image: ZipPhoto, name: string) {
 
 /** Fotos de uma galeria (o mesmo /api/image que a galeria usa; o navegador reaproveita o cache). */
 export async function photosFor(query: string, style = ""): Promise<ZipPhoto[]> {
-  const response = await fetch(`/api/image?q=${encodeURIComponent(query)}${style ? `&estilo=${encodeURIComponent(style)}` : ""}`);
+  const response = await fetch(`/api/image?q=${encodeURIComponent(query)}${style ? `&estilo=${encodeURIComponent(style)}` : ""}`, { headers: authHeader() });
   if (!response.ok) return [];
   const data = (await response.json()) as { images?: Array<Record<string, unknown>>; image?: Record<string, unknown> } | Array<Record<string, unknown>>;
   const list = Array.isArray(data) ? data : data.images || (data.image ? [data.image] : []);

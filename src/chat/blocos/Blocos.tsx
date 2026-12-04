@@ -14,7 +14,8 @@ import "./blocos.css";
  * (buildToolsInstruction). JSON inválido volta a ser código comum.
  */
 
-export const BLOCO_LANGS = new Set(["quiz", "linha-do-tempo", "linhadotempo", "timeline", "mapa", "map", "funcao", "função", "timer", "ditado"]);
+export { BLOCO_LANGS, BlocoAcoesContext, QuizResultadoContext, type BlocoAcoes } from "./base";
+import { BlocoAcoesContext, QuizResultadoContext } from "./base";
 
 const str = (value: unknown, max = 600) => (typeof value === "string" ? value.trim().slice(0, max) : typeof value === "number" ? String(value) : "");
 const num = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : Number.isFinite(Number(value)) && value !== "" && value !== null ? Number(value) : fallback);
@@ -36,23 +37,6 @@ function readJson(code: string): Record<string, unknown> | null {
  * Quem quiser saber do resultado de um quiz (a Sala de estudo conta para o
  * grupo) põe um provedor em volta; no chat comum não há ninguém ouvindo.
  */
-/**
- * O que um bloco pode pedir ao chat principal: mandar uma mensagem nova,
- * salvar flashcards numa matéria ou levar um plano para a Agenda. Só o chat da
- * Mine fornece; na Sala de estudo os botões que dependem disso não aparecem.
- */
-export type BlocoAcoes = {
-  enviar?: (texto: string) => void;
-  salvarFlashcards?: (baralho: { titulo: string; cartoes: { frente: string; verso: string }[] }) => void;
-  levarParaAgenda?: (plano: { titulo: string; materia: string; dias: { titulo: string; texto: string; dia: number }[] }) => void;
-  /** "Entendi melhor esse" do bloco dois-jeitos: vai para a ficha do aluno. */
-  anotarPreferencia?: (preferencia: string) => void;
-  /** Erro de quiz no chat: entra no caderno de erros da aba Provas. */
-  registrarErro?: (erro: { assunto: string; pergunta: string; opcoes: string[]; correta: number; marcada: number }) => void;
-};
-export const BlocoAcoesContext = createContext<BlocoAcoes | null>(null);
-
-export const QuizResultadoContext = createContext<((r: { titulo: string; acertos: number; total: number }) => void) | null>(null);
 
 // ── Quiz ────────────────────────────────────────────────────────────────────
 // Nov/2026 (21): no estilo do simulado do ChatGPT. Cada alternativa pode ter o

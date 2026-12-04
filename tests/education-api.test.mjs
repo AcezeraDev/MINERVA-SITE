@@ -148,8 +148,9 @@ test("rotas educacionais rejeitam método e consulta inválidos sem chamar terce
 
     const queryResponse = responseRecorder();
     assert.equal(await handleEducationRequest({ method: "GET", url: "/api/library?q=x", headers: { host: "localhost", "x-forwarded-for": "test-invalid-query" } }, queryResponse), true);
-    assert.equal(queryResponse.status, 400);
-    assert.match(JSON.parse(queryResponse.body).error, /2 caracteres/);
+    // Desde 03/12/2026 a busca exige login: sem token, nem chega a validar.
+    assert.equal(queryResponse.status, 401);
+    assert.match(JSON.parse(queryResponse.body).error, /Entre na sua conta/);
 
     const unknownResponse = responseRecorder();
     assert.equal(await handleEducationRequest({ method: "GET", url: "/api/desconhecida", headers: { host: "localhost" } }, unknownResponse), false);

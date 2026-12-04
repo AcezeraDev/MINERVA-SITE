@@ -92,7 +92,10 @@ export function CadernoSplash({ onSkip, name, brand }: { onSkip: () => void; nam
   const reduce = Boolean(useReducedMotion()) || (typeof document !== "undefined" && document.documentElement.classList.contains("no-motion"));
   const tier = useQualityTier();
   const [canWebgl] = useState(() => (typeof window !== "undefined" ? webglReady() : false));
-  const show3d = useMemo(() => !reduce && tier !== "low" && canWebgl, [reduce, tier, canWebgl]);
+  // Celular fica com a abertura desenhada: o three.js (≈ 520 KB) pesava na
+  // primeira visita pelo 4G (auditoria de 03/12/2026).
+  const [telaLarga] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 900px)").matches);
+  const show3d = useMemo(() => !reduce && tier !== "low" && canWebgl && telaLarga, [reduce, tier, canWebgl, telaLarga]);
 
   const titleId = useId();
   const first = (name || "").trim().split(/\s+/)[0];

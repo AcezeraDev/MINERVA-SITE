@@ -256,7 +256,11 @@ export function LoginScreen({
   const cardRef = useRef<HTMLDivElement | null>(null);
   useInclinacao(tiltRef, reduced, 6);
   useInclinacao(cardRef, reduced, 22);
-  const em3d = useCena3D();
+  // No celular a Mine do login é um ícone de ~76 px (caderno-login-fx.css):
+  // não vale baixar o three.js (≈ 520 KB) para isso. Auditoria de 03/12/2026.
+  const cena3d = useCena3D();
+  const [telaLarga] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 900px)").matches);
+  const em3d = cena3d && telaLarga;
   const bilhete = BILHETES[Math.floor(Date.now() / 86_400_000) % BILHETES.length];
 
   const first = name.trim().split(/\s+/)[0] || "";
@@ -560,7 +564,7 @@ export function LoginScreen({
                     }}
                     onFocus={() => setFocus("password")}
                     onBlur={() => setFocus(null)}
-                    placeholder={mode === "login" ? "sua senha secreta" : "mínimo de 6 caracteres"}
+                    placeholder={mode === "login" ? "sua senha secreta" : "mínimo de 8 caracteres"}
                     autoComplete={mode === "login" ? "current-password" : "new-password"}
                   />
                   <button

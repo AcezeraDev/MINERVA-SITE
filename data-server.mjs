@@ -1,4 +1,4 @@
-import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -94,7 +94,8 @@ function normalizeDatabaseUrl(value) {
 const forceLocalStore = process.env.MINERVA_LOCAL_DB === "1";
 const databaseUrl = forceLocalStore ? "" : normalizeDatabaseUrl(process.env.DATABASE_URL || "");
 const usePostgres = Boolean(databaseUrl);
-const sessionTtlMs = 1000 * 60 * 60 * 24 * 30;
+const sessionTtlMs = 1000 * 60 * 60 * 24 * 14;
+const sessionRenewBelowMs = 1000 * 60 * 60 * 24 * 7;
 const pool =
   usePostgres
     ? new Pool({
@@ -879,13 +880,23 @@ async function mutateData(mutator) {
   });
 }
 
+/**
+ * O banco guarda só o SHA-256 do token (auditoria de 03/12/2026): se a tabela
+ * vazar, ninguém entra com o que está nela. Sessões antigas, gravadas com o
+ * token puro, continuam valendo até expirar (readSession procura as duas
+ * formas). O prefixo "h:" separa as duas e evita colisão.
+ */
+function hashSessionToken(token) {
+  return `h:${createHash("sha256").update(String(token)).digest("hex")}`;
+}
+
 async function createSession(userId, isAdmin) {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + sessionTtlMs);
   if (pool) {
     await ensurePostgres();
     await pool.query(`insert into minerva_sessions (token, user_id, is_admin, expires_at) values ($1, $2, $3, $4)`, [
-      token,
+      hashSessionToken(token),
       userId,
       Boolean(isAdmin),
       expiresAt,
@@ -898,7 +909,7 @@ async function createSession(userId, isAdmin) {
     ...store,
     sessions: {
       ...store.sessions,
-      [token]: { userId, isAdmin: Boolean(isAdmin), expiresAt: expiresAt.getTime() },
+      [hashSessionToken(token)]: { userId, isAdmin: Boolean(isAdmin), expiresAt: expiresAt.getTime() },
     },
   });
   return token;
@@ -915,13 +926,24 @@ async function readSession(req) {
 
   if (pool) {
     await ensurePostgres();
-    const result = await pool.query(`select user_id, is_admin from minerva_sessions where token = $1 and expires_at > now()`, [token]);
+    const hashed = hashSessionToken(token);
+    const result = await pool.query(
+      `select token, user_id, is_admin, expires_at from minerva_sessions where token = any($1::text[]) and expires_at > now()`,
+      [[hashed, token]],
+    );
     const row = result.rows[0];
-    return row ? { token, userId: row.user_id, isAdmin: Boolean(row.is_admin) } : null;
+    if (!row) return null;
+    // Validade deslizante: quem usa o site não cai; quem some, sai em 14 dias.
+    if (new Date(row.expires_at).getTime() - Date.now() < sessionRenewBelowMs) {
+      pool
+        .query(`update minerva_sessions set expires_at = $2 where token = $1`, [row.token, new Date(Date.now() + sessionTtlMs)])
+        .catch(() => {});
+    }
+    return { token, userId: row.user_id, isAdmin: Boolean(row.is_admin) };
   }
 
   const store = await readStore();
-  const session = store.sessions?.[token];
+  const session = store.sessions?.[hashSessionToken(token)] || store.sessions?.[token];
   if (!session || Number(session.expiresAt || 0) < Date.now()) return null;
   return { token, userId: session.userId, isAdmin: Boolean(session.isAdmin) };
 }
@@ -972,6 +994,15 @@ export async function mineSessionOk(req, res) {
     }
   }
   return true;
+}
+
+/** Para outros módulos (education-server) checarem login sem responder nada. */
+export async function sessionFromRequest(req) {
+  try {
+    return await readSession(req);
+  } catch {
+    return null;
+  }
 }
 
 async function requireSession(req, res) {
@@ -1132,6 +1163,14 @@ async function verifyPassword(password, stored) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+/** Erro com mensagem que pode ir para o navegador. Qualquer outro vira 500 genérico. */
+class PublicHttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function readJson(req) {
   if ("body" in req && req.body !== undefined) {
     if (Buffer.isBuffer(req.body)) return JSON.parse(req.body.toString("utf8") || "{}");
@@ -1143,7 +1182,9 @@ async function readJson(req) {
   let body = "";
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 10_000_000) throw new Error("Payload muito grande.");
+    // A Vercel corta o corpo em 4,5 MB antes de chegar aqui; o mesmo teto
+    // localmente faz o erro ser igual nos dois lugares e legível.
+    if (body.length > 4_400_000) throw new PublicHttpError(413, "Os dados ficaram grandes demais para salvar (limite de 4 MB). Remova anexos ou fotos grandes e tente de novo.");
   }
   return body ? JSON.parse(body) : {};
 }
@@ -1267,8 +1308,8 @@ async function handleRegister(req, res) {
   const password = String(body.password || "");
   const wantsAdmin = Boolean(body.adminMode);
 
-  if (!name || password.length < 6) {
-    sendError(req, res, 400, "Preencha nome e senha com pelo menos 6 caracteres.");
+  if (!name || password.length < 8) {
+    sendError(req, res, 400, "Preencha nome e senha com pelo menos 8 caracteres.");
     return;
   }
   if (wantsAdmin) {
@@ -1341,9 +1382,14 @@ async function handleLogin(req, res) {
   const wantsAdmin = Boolean(body.adminMode);
 
   const loginLimit = await consumeDbRateLimit(`auth:login:${ip}:${name.toLowerCase() || "_"}`, 10, 15 * 60_000);
-  if (!loginLimit.allowed) {
+  // Segundo limite só pelo nome: trocar de IP não dá tentativas infinitas
+  // contra a mesma conta.
+  const nameLimit = loginLimit.allowed
+    ? await consumeDbRateLimit(`auth:login-name:${name.toLowerCase() || "_"}`, 30, 60 * 60_000)
+    : loginLimit;
+  if (!loginLimit.allowed || !nameLimit.allowed) {
     sendError(req, res, 429, "Muitas tentativas de entrada. Aguarde alguns minutos e tente novamente.", {
-      "retry-after": String(loginLimit.retryAfterSeconds),
+      "retry-after": String((loginLimit.allowed ? nameLimit : loginLimit).retryAfterSeconds),
     });
     return;
   }
@@ -1406,8 +1452,8 @@ async function handleRecover(req, res) {
     return;
   }
 
-  if (!name || !recoveryCode || newPassword.length < 6) {
-    sendError(req, res, 400, "Informe o nome da conta, o código de recuperação e uma nova senha com pelo menos 6 caracteres.");
+  if (!name || !recoveryCode || newPassword.length < 8) {
+    sendError(req, res, 400, "Informe o nome da conta, o código de recuperação e uma nova senha com pelo menos 8 caracteres.");
     return;
   }
 
@@ -2750,7 +2796,17 @@ export async function handleDataRequest(req, res) {
       return true;
     }
   } catch (error) {
-    sendError(req, res, 500, error instanceof Error ? error.message : "Erro interno no servidor.");
+    if (error instanceof PublicHttpError) {
+      sendError(req, res, error.status, error.message);
+      return true;
+    }
+    if (error instanceof SyntaxError) {
+      sendError(req, res, 400, "Pedido inválido.");
+      return true;
+    }
+    // A mensagem crua (do Postgres, por exemplo) fica só no log do servidor.
+    console.error("[api] erro interno", req.method, req.url, error);
+    sendError(req, res, 500, "Erro interno no servidor. Tente de novo em instantes.");
     return true;
   }
 

@@ -15,6 +15,12 @@ export function mineSessionToken(): string | null {
   }
 }
 
+/** Só o cabeçalho do token, para GETs (busca, imagens). */
+export function authHeader(): Record<string, string> {
+  const token = mineSessionToken();
+  return token ? { authorization: `Bearer ${token}` } : {};
+}
+
 export function mineHeaders(): Record<string, string> {
   const token = mineSessionToken();
   return token ? { "content-type": "application/json", authorization: `Bearer ${token}` } : { "content-type": "application/json" };

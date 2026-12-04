@@ -56,7 +56,7 @@ test("rate limit bloqueia após o teto de tentativas", async () => {
   assert.ok(c.retryAfterSeconds >= 1);
 });
 
-test("cadastro exige senha com pelo menos 6 caracteres", async () => {
+test("cadastro exige senha com pelo menos 8 caracteres", async () => {
   const ip = `10.0.0.${Math.floor(Math.random() * 200 + 20)}`;
   const ctx = mockReqRes({
     method: "POST",
@@ -67,7 +67,7 @@ test("cadastro exige senha com pelo menos 6 caracteres", async () => {
   await handleDataRequest(ctx.req, ctx.res);
   const out = ctx.result();
   assert.equal(out.status, 400);
-  assert.match(out.json?.error || "", /6 caracteres/);
+  assert.match(out.json?.error || "", /8 caracteres/);
 });
 
 test("cadastro devolve código de recuperação e /api/recover troca a senha", async () => {

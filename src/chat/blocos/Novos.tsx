@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Check, ChevronLeft, ChevronRight, Eye, Headphones, Pause, Play, RotateCcw, SkipForward, Square } from "lucide-react";
 import { MineInline } from "../MineRichText";
 import { compile, tidyNumber } from "../../../shared/calc.mjs";
-import { BlocoAcoesContext } from "./Blocos";
+import { AnexoDaPerguntaContext, BlocoAcoesContext } from "./base";
 import { falarComoMine, pararDeFalar, podeFalar, prepararFala } from "../vozMine";
 import "./novos.css";
 
@@ -14,10 +14,8 @@ import "./novos.css";
  * JSON que não serve volta a ser código comum.
  */
 
-export const NOVOS_LANGS = new Set(["simulacao", "simulação", "laboratorio", "passos", "roteiro", "dois-jeitos", "correcao", "correção", "podcast", "slides"]);
+export { NOVOS_LANGS, NOMES_NOVOS_CHEGANDO, AnexoDaPerguntaContext } from "./base";
 
-/** Foto que o estudante mandou junto da pergunta, para o bloco de correção. */
-export const AnexoDaPerguntaContext = createContext<string | undefined>(undefined);
 
 const str = (value: unknown, max = 600) => (typeof value === "string" ? value.trim().slice(0, max) : typeof value === "number" ? String(value) : "");
 const num = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : value !== "" && value !== null && Number.isFinite(Number(value)) ? Number(value) : fallback);
@@ -922,12 +920,3 @@ export function BlocoNovo({ lang, code, fallback }: { lang: string; code: string
   return <Slides {...(parsed as NonNullable<ReturnType<typeof lerSlides>>)} />;
 }
 
-export const NOMES_NOVOS_CHEGANDO: Record<string, string> = {
-  simulacao: "Montando o laboratório…",
-  passos: "Separando os passos…",
-  roteiro: "Montando o roteiro…",
-  "dois-jeitos": "Escrevendo dois jeitos…",
-  correcao: "Marcando sua foto…",
-  podcast: "Gravando o podcast…",
-  slides: "Montando os slides…",
-};

@@ -3,7 +3,7 @@ import { CalendarPlus, Check, Copy, Layers, Maximize2, RotateCcw, Shuffle, Volum
 import { compile, tidyNumber } from "../../../shared/calc.mjs";
 import { MineInline, MineRichText } from "../MineRichText";
 import { firstGalleryImage, type GalleryImage } from "../MineImageGallery";
-import { BlocoAcoesContext } from "./Blocos";
+import { BlocoAcoesContext } from "./base";
 import "./estudo.css";
 
 /*
@@ -14,7 +14,7 @@ import "./estudo.css";
  * JSON que não servir volta a ser código comum (quem chama mostra o fallback).
  */
 
-export const ESTUDO_LANGS = new Set(["flashcards", "plano", "numeros", "números", "colunas", "texto", "avaliacao", "avaliação", "calculadora", "lista-imagens"]);
+export { ESTUDO_LANGS } from "./base";
 
 const str = (value: unknown, max = 600) => (typeof value === "string" ? value.trim().slice(0, max) : typeof value === "number" ? String(value) : "");
 const num = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) ? value : Number.isFinite(Number(value)) && value !== "" && value !== null ? Number(value) : fallback);

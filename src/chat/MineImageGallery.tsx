@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Download, ExternalLink, FolderArchive, Images, Loader2, X } from "lucide-react";
 import { downloadPhotosZip } from "./galleryZip";
+import { authHeader } from "../mineAuth";
 
 /*
  * Galeria de fotos da Mine, no formato que o ChatGPT popularizou: até três
@@ -57,7 +58,7 @@ export async function firstGalleryImage(query: string): Promise<GalleryImage | n
   const key = `:${query.toLocaleLowerCase("pt-BR")}`;
   const cached = galleryCache.get(key);
   if (cached) return cached[0] || null;
-  const response = await fetch(`/api/image?q=${encodeURIComponent(query)}`);
+  const response = await fetch(`/api/image?q=${encodeURIComponent(query)}`, { headers: authHeader() });
   if (!response.ok) throw new Error(String(response.status));
   const found = normalizeImages(await response.json());
   galleryCache.set(key, found);
@@ -268,7 +269,7 @@ export function MineImageGallery({ query, caption, style = "", destaque = false 
     }
     let active = true;
     setImages(undefined);
-    fetch(`/api/image?q=${encodeURIComponent(query)}${style ? `&estilo=${encodeURIComponent(style)}` : ""}`)
+    fetch(`/api/image?q=${encodeURIComponent(query)}${style ? `&estilo=${encodeURIComponent(style)}` : ""}`, { headers: authHeader() })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
       .then((data) => {
         const found = normalizeImages(data);

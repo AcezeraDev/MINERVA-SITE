@@ -13,3 +13,11 @@ dist/
 useful-ai-prompts/
 skills-lock.json
 claude-skills.zip
+
+# Documentos da escola (relatórios, portfólio, roteiro) e materiais da apresentação
+docs-escola/
+apresentacao-tcc/
+amostras-voz/
+relatorio-voz/
+relatorio-novidades-dez-2026-12-01/
+relatorio-qa-minerva-2026-11-16/

@@ -2,6 +2,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import { searchImages, webSearchEnabled } from "./mine/web.mjs";
 import { normalizeImageStyle, splitImageStyle } from "./shared/chat-media.mjs";
+import { consumeDbRateLimit, sessionFromRequest } from "./data-server.mjs";
 
 const PUBLIC_ORIGIN = "https://minerva-liart.vercel.app";
 const JSON_LIMIT_BYTES = 1_500_000;
@@ -1086,13 +1087,17 @@ export async function fetchBrazilHolidays(year) {
     }));
 }
 
-function sendJson(res, status, payload, { cacheSeconds = 0, rate } = {}) {
+function sendJson(res, status, payload, { cacheSeconds = 0, rate, privateCache = false } = {}) {
   const headers = {
     "content-type": "application/json; charset=utf-8",
     "x-content-type-options": "nosniff",
-    "cache-control": cacheSeconds
-      ? `public, max-age=60, s-maxage=${cacheSeconds}, stale-while-revalidate=86400`
-      : "no-store",
+    // Rotas que exigem login não podem ficar no cache da CDN: ela serviria a
+    // resposta a quem não mandou token.
+    "cache-control": !cacheSeconds
+      ? "no-store"
+      : privateCache
+        ? `private, max-age=${Math.min(cacheSeconds, 900)}`
+        : `public, max-age=60, s-maxage=${cacheSeconds}, stale-while-revalidate=86400`,
   };
   if (rate) {
     headers["x-ratelimit-limit"] = String(RATE_MAX_REQUESTS);
@@ -1102,6 +1107,8 @@ function sendJson(res, status, payload, { cacheSeconds = 0, rate } = {}) {
   res.writeHead(status, headers);
   res.end(JSON.stringify(payload));
 }
+
+const PRIVATE_ROUTES = new Set(["/api/library", "/api/research", "/api/image"]);
 
 export async function handleEducationRequest(req, res) {
   const url = new URL(req.url || "/", `http://${req.headers?.host || "localhost"}`);
@@ -1119,19 +1126,51 @@ export async function handleEducationRequest(req, res) {
     return true;
   }
 
+  // Busca de livros, pesquisa e imagens gastam cota de APIs externas: só
+  // para quem está logado (auditoria de 03/12/2026). Feriados é dado público
+  // e fica no cache; o download de imagem é um link <a href> (não leva o
+  // cabeçalho do token), então fica aberto, mas com limite guardado no banco
+  // — o da memória vale só por instância da Vercel.
+  const needsLogin = PRIVATE_ROUTES.has(url.pathname);
+  try {
+    if (needsLogin) {
+      const session = await sessionFromRequest(req);
+      if (!session) {
+        sendJson(res, 401, { error: "Entre na sua conta para usar a busca." });
+        return true;
+      }
+      const perUser = await consumeDbRateLimit(`edu:user:${session.userId}`, 60, 60_000);
+      if (!perUser.allowed) {
+        sendJson(res, 429, { error: "Muitas consultas em pouco tempo. Aguarde um minuto e tente novamente." });
+        return true;
+      }
+    } else {
+      const perIp = await consumeDbRateLimit(`edu:ip:${clientKey(req)}`, 60, 60_000);
+      if (!perIp.allowed) {
+        sendJson(res, 429, { error: "Muitas consultas em pouco tempo. Aguarde um minuto e tente novamente." });
+        return true;
+      }
+    }
+  } catch (error) {
+    console.error("[education] limite/sessão", error);
+    sendJson(res, 503, { error: "Não consegui conferir sua sessão agora. Tente de novo em instantes." });
+    return true;
+  }
+  const cacheOpts = needsLogin ? { privateCache: true } : {};
+
   try {
     if (url.pathname === "/api/library") {
       const query = validatedQuery(url);
       const limit = validatedLimit(url);
       const results = await cached(`library:${query.toLocaleLowerCase("pt-BR")}:${limit}`, 15 * 60_000, () => searchBooks(query, limit));
-      sendJson(res, 200, { results, source: "Open Library" }, { cacheSeconds: 900, rate });
+      sendJson(res, 200, { results, source: "Open Library" }, { cacheSeconds: 900, rate, ...cacheOpts });
       return true;
     }
     if (url.pathname === "/api/research") {
       const query = validatedQuery(url);
       const limit = validatedLimit(url);
       const results = await cached(`research:${query.toLocaleLowerCase("pt-BR")}:${limit}`, 15 * 60_000, () => searchResearch(query, limit));
-      sendJson(res, 200, { results, source: "Crossref" }, { cacheSeconds: 900, rate });
+      sendJson(res, 200, { results, source: "Crossref" }, { cacheSeconds: 900, rate, ...cacheOpts });
       return true;
     }
 
@@ -1152,7 +1191,7 @@ export async function handleEducationRequest(req, res) {
         searchImageGallery(query, style),
       );
       // `image` continua existindo para quem ainda le uma foto so.
-      sendJson(res, 200, { image: images[0] || null, images, query, style }, { cacheSeconds: 86_400, rate });
+      sendJson(res, 200, { image: images[0] || null, images, query, style }, { cacheSeconds: 86_400, rate, ...cacheOpts });
       return true;
     }
 
