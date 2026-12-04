@@ -22,6 +22,22 @@ test("o desafio diário é igual para o mesmo dia e muda no dia seguinte", () =>
   assert.equal(first.length, 5);
 });
 
+test("alternativas do desafio diário são embaralhadas e estáveis no dia", () => {
+  const positions = new Set();
+  for (let day = 0; day < 30; day += 1) {
+    const value = noon + day * 86_400_000;
+    const questions = dailyChallengeQuestions(value);
+    const again = dailyChallengeQuestions(value + 3_600_000);
+    questions.forEach((question, i) => {
+      assert.deepEqual(question.options, again[i].options);
+      assert.ok(question.options.includes(question.answer));
+      assert.equal(new Set(question.options).size, question.options.length);
+      positions.add(question.options.indexOf(question.answer));
+    });
+  }
+  assert.equal(positions.size, 4, "a resposta certa precisa cair em todas as posições");
+});
+
 test("caderno omite erros marcados como revisados", () => {
   const sessions = [
     { id: "g1", kind: "Games", createdAt: noon, answers: [{ id: "a1", prompt: "2+2", userAnswer: "5", correctAnswer: "4", correct: false }] },

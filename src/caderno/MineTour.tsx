@@ -8,7 +8,7 @@
 
   Teclado: → / Enter avança, ← volta, Esc pula.
 */
-import React, { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { MineFace } from "./MineFace";
@@ -60,21 +60,39 @@ export function MineTour({ name, steps, onDone }: { name: string; steps: TourSte
     };
   }, [measure]);
 
+  // O índice de verdade mora num ref. Com AnimatePresence mode="wait", o balão
+  // que está saindo continua clicável por um instante com o `next` antigo: um
+  // clique duplo no último passo passava do fim, o tour sumia sem chamar
+  // onDone e voltava na próxima tela (QA de 29/nov/2026).
+  const indexRef = useRef(0);
+  const doneRef = useRef(false);
+  const finish = useCallback(() => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    onDone();
+  }, [onDone]);
+
   const next = useCallback(() => {
-    if (last) {
+    if (doneRef.current) return;
+    const current = indexRef.current;
+    if (current >= steps.length - 1) {
       celebrate(window.innerWidth / 2, window.innerHeight / 2, { count: 60, spread: 1.6 });
-      onDone();
+      finish();
       return;
     }
     playPageFlip();
-    setIndex((value) => value + 1);
-  }, [last, onDone]);
+    indexRef.current = current + 1;
+    setIndex(current + 1);
+  }, [finish, steps.length]);
 
-  const back = useCallback(() => setIndex((value) => Math.max(0, value - 1)), []);
+  const back = useCallback(() => {
+    indexRef.current = Math.max(0, indexRef.current - 1);
+    setIndex(indexRef.current);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onDone();
+      if (event.key === "Escape") finish();
       else if (event.key === "ArrowRight" || event.key === "Enter") {
         event.preventDefault();
         next();
@@ -82,7 +100,7 @@ export function MineTour({ name, steps, onDone }: { name: string; steps: TourSte
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [back, next, onDone]);
+  }, [back, next, finish]);
 
   if (!step) return null;
 
@@ -138,7 +156,7 @@ export function MineTour({ name, steps, onDone }: { name: string; steps: TourSte
             {steps.map((_, dot) => <i key={dot} className={dot === index ? "is-on" : dot < index ? "is-done" : ""} />)}
           </div>
           <div className="caderno-tour-actions">
-            <button type="button" className="caderno-tour-skip" onClick={onDone}>pular tour</button>
+            <button type="button" className="caderno-tour-skip" onClick={finish}>pular tour</button>
             <div className="flex gap-2">
               {index > 0 ? (
                 <button type="button" className="caderno-tour-btn" onClick={back} aria-label="Voltar">

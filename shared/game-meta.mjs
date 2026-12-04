@@ -122,7 +122,26 @@ export function dailyChallengeQuestions(value = Date.now(), count = 5) {
     .map((question) => ({ question, order: seededNumber(`${key}:${question.id}`) }))
     .sort((a, b) => a.order - b.order)
     .slice(0, Math.max(1, Math.min(Number(count) || 5, dailyBank.length)))
-    .map(({ question }) => question);
+    .map(({ question }) => ({ ...question, options: shuffledOptions(question, key) }));
+}
+
+// O banco guarda a resposta certa sempre na primeira posição. Aqui a ordem é
+// embaralhada por dia e por pergunta (Fisher-Yates com semente), igual para
+// todos os alunos naquele dia.
+function shuffledOptions(question, key) {
+  const options = [...question.options];
+  let seed = seededNumber(`${key}:${question.id}:opcoes`) || 1;
+  const next = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296;
+  };
+  for (let i = options.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(next() * (i + 1));
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+  return options;
 }
 
 export function reviewedErrorIds(sessions = []) {
